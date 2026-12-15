@@ -1,5 +1,15 @@
 import { Request, Response } from 'express'
+import { ResultSetHeader, RowDataPacket } from 'mysql2'
 import db from '../config/database'
+
+interface Note extends RowDataPacket {
+  id: number
+  user_id: number
+  title: string
+  content: string
+  created_at: Date
+  updated_at: Date
+}
 
 const getUserId = (req: Request, res: Response): number | null => {
   if (!req.userId) {
@@ -10,12 +20,16 @@ const getUserId = (req: Request, res: Response): number | null => {
   return req.userId
 }
 
+const isValidBody = (body: unknown): body is Record<string, unknown> => {
+  return typeof body === 'object' && body !== null && !Array.isArray(body)
+}
+
 export const getNotes = async (req: Request, res: Response) => {
   try {
     const userId = getUserId(req, res)
     if (userId === null) return
 
-    const [notes] = await db.execute(
+    const [notes] = await db.execute<Note[]>(
       'SELECT * FROM notes WHERE user_id = ? ORDER BY updated_at DESC',
       [userId],
     )
@@ -32,12 +46,12 @@ export const getNoteById = async (req: Request, res: Response) => {
     const userId = getUserId(req, res)
     if (userId === null) return
 
-    const [notes] = await db.execute(
+    const [notes] = await db.execute<Note[]>(
       'SELECT * FROM notes WHERE id = ? AND user_id = ?',
       [req.params.id, userId],
     )
 
-    const note = (notes as any[])[0]
+    const note = notes[0]
 
     if (!note) {
       return res.status(404).json({ message: 'Note not found' })
@@ -55,6 +69,10 @@ export const createNote = async (req: Request, res: Response) => {
     const userId = getUserId(req, res)
     if (userId === null) return
 
+    if (!isValidBody(req.body)) {
+      return res.status(400).json({ message: 'Invalid request body' })
+    }
+
     const { title, content } = req.body
 
     if (typeof content !== 'string' || !content.trim()) {
@@ -63,14 +81,18 @@ export const createNote = async (req: Request, res: Response) => {
 
     const noteTitle = typeof title === 'string' ? title.trim() : ''
 
-    const [result] = await db.execute(
+    if (noteTitle.length > 255) {
+      return res.status(400).json({ message: 'Note title cannot exceed 255 characters' })
+    }
+
+    const [result] = await db.execute<ResultSetHeader>(
       'INSERT INTO notes (user_id, title, content) VALUES (?, ?, ?)',
       [userId, noteTitle, content.trim()],
     )
 
     return res.status(201).json({
       message: 'Note created successfully',
-      noteId: (result as any).insertId,
+      noteId: result.insertId,
     })
   } catch (error) {
     console.error('Error creating note:', error)
@@ -83,6 +105,10 @@ export const updateNote = async (req: Request, res: Response) => {
     const userId = getUserId(req, res)
     if (userId === null) return
 
+    if (!isValidBody(req.body)) {
+      return res.status(400).json({ message: 'Invalid request body' })
+    }
+
     const { title, content } = req.body
 
     if (typeof content !== 'string' || !content.trim()) {
@@ -91,12 +117,16 @@ export const updateNote = async (req: Request, res: Response) => {
 
     const noteTitle = typeof title === 'string' ? title.trim() : ''
 
-    const [result] = await db.execute(
+    if (noteTitle.length > 255) {
+      return res.status(400).json({ message: 'Note title cannot exceed 255 characters' })
+    }
+
+    const [result] = await db.execute<ResultSetHeader>(
       'UPDATE notes SET title = ?, content = ? WHERE id = ? AND user_id = ?',
       [noteTitle, content.trim(), req.params.id, userId],
     )
 
-    if ((result as any).affectedRows === 0) {
+    if (result.affectedRows === 0) {
       return res.status(404).json({ message: 'Note not found' })
     }
 
@@ -112,12 +142,12 @@ export const deleteNote = async (req: Request, res: Response) => {
     const userId = getUserId(req, res)
     if (userId === null) return
 
-    const [result] = await db.execute(
+    const [result] = await db.execute<ResultSetHeader>(
       'DELETE FROM notes WHERE id = ? AND user_id = ?',
       [req.params.id, userId],
     )
 
-    if ((result as any).affectedRows === 0) {
+    if (result.affectedRows === 0) {
       return res.status(404).json({ message: 'Note not found' })
     }
 
