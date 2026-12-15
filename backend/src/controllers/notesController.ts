@@ -1,0 +1,125 @@
+import { Request, Response } from 'express'
+import db from '../config/database'
+
+const getUserId = (req: Request, res: Response): number | null => {
+  if (!req.userId) {
+    res.status(401).json({ message: 'Authentication required' })
+    return null
+  }
+
+  return req.userId
+}
+
+export const getNotes = async (req: Request, res: Response) => {
+  try {
+    const userId = getUserId(req, res)
+    if (userId === null) return
+
+    const [notes] = await db.execute(
+      'SELECT * FROM notes WHERE user_id = ? ORDER BY updated_at DESC',
+      [userId],
+    )
+
+    return res.status(200).json(notes)
+  } catch (error) {
+    console.error('Error fetching notes:', error)
+    return res.status(500).json({ message: 'Failed to fetch notes' })
+  }
+}
+
+export const getNoteById = async (req: Request, res: Response) => {
+  try {
+    const userId = getUserId(req, res)
+    if (userId === null) return
+
+    const [notes] = await db.execute(
+      'SELECT * FROM notes WHERE id = ? AND user_id = ?',
+      [req.params.id, userId],
+    )
+
+    const note = (notes as any[])[0]
+
+    if (!note) {
+      return res.status(404).json({ message: 'Note not found' })
+    }
+
+    return res.status(200).json(note)
+  } catch (error) {
+    console.error('Error fetching note:', error)
+    return res.status(500).json({ message: 'Failed to fetch note' })
+  }
+}
+
+export const createNote = async (req: Request, res: Response) => {
+  try {
+    const userId = getUserId(req, res)
+    if (userId === null) return
+
+    const { title, content } = req.body
+
+    if (!title || typeof title !== 'string' || !title.trim()) {
+      return res.status(400).json({ message: 'Title is required' })
+    }
+
+    const [result] = await db.execute(
+      'INSERT INTO notes (user_id, title, content) VALUES (?, ?, ?)',
+      [userId, title.trim(), content ?? ''],
+    )
+
+    return res.status(201).json({
+      message: 'Note created successfully',
+      noteId: (result as any).insertId,
+    })
+  } catch (error) {
+    console.error('Error creating note:', error)
+    return res.status(500).json({ message: 'Failed to create note' })
+  }
+}
+
+export const updateNote = async (req: Request, res: Response) => {
+  try {
+    const userId = getUserId(req, res)
+    if (userId === null) return
+
+    const { title, content } = req.body
+
+    if (!title || typeof title !== 'string' || !title.trim()) {
+      return res.status(400).json({ message: 'Title is required' })
+    }
+
+    const [result] = await db.execute(
+      'UPDATE notes SET title = ?, content = ? WHERE id = ? AND user_id = ?',
+      [title.trim(), content ?? '', req.params.id, userId],
+    )
+
+    if ((result as any).affectedRows === 0) {
+      return res.status(404).json({ message: 'Note not found' })
+    }
+
+    return res.status(200).json({ message: 'Note updated successfully' })
+  } catch (error) {
+    console.error('Error updating note:', error)
+    return res.status(500).json({ message: 'Failed to update note' })
+  }
+}
+
+export const deleteNote = async (req: Request, res: Response) => {
+  try {
+    const userId = getUserId(req, res)
+    if (userId === null) return
+
+    const [result] = await db.execute(
+      'DELETE FROM notes WHERE id = ? AND user_id = ?',
+      [req.params.id, userId],
+    )
+
+    if ((result as any).affectedRows === 0) {
+      return res.status(404).json({ message: 'Note not found' })
+    }
+
+    return res.status(200).json({ message: 'Note deleted successfully' })
+  } catch (error) {
+    console.error('Error deleting note:', error)
+    return res.status(500).json({ message: 'Failed to delete note' })
+  }
+}
