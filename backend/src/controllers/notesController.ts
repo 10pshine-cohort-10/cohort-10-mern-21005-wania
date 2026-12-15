@@ -57,13 +57,15 @@ export const createNote = async (req: Request, res: Response) => {
 
     const { title, content } = req.body
 
-    if (!title || typeof title !== 'string' || !title.trim()) {
-      return res.status(400).json({ message: 'Title is required' })
+    if (typeof content !== 'string' || !content.trim()) {
+      return res.status(400).json({ message: 'Note content is required' })
     }
+
+    const noteTitle = typeof title === 'string' ? title.trim() : ''
 
     const [result] = await db.execute(
       'INSERT INTO notes (user_id, title, content) VALUES (?, ?, ?)',
-      [userId, title.trim(), content ?? ''],
+      [userId, noteTitle, content.trim()],
     )
 
     return res.status(201).json({
@@ -83,13 +85,15 @@ export const updateNote = async (req: Request, res: Response) => {
 
     const { title, content } = req.body
 
-    if (!title || typeof title !== 'string' || !title.trim()) {
-      return res.status(400).json({ message: 'Title is required' })
+    if (typeof content !== 'string' || !content.trim()) {
+      return res.status(400).json({ message: 'Note content is required' })
     }
+
+    const noteTitle = typeof title === 'string' ? title.trim() : ''
 
     const [result] = await db.execute(
       'UPDATE notes SET title = ?, content = ? WHERE id = ? AND user_id = ?',
-      [title.trim(), content ?? '', req.params.id, userId],
+      [noteTitle, content.trim(), req.params.id, userId],
     )
 
     if ((result as any).affectedRows === 0) {
