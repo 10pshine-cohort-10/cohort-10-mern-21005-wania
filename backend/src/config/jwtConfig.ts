@@ -1,7 +1,18 @@
 const jwtSecret = process.env.JWT_SECRET
 
-if (!jwtSecret || !jwtSecret.trim()) {
-  throw new Error('JWT_SECRET must be set in backend/.env')
+const exampleSecrets = [
+  'your_secret_key',
+  'your-secret-key',
+  'secret',
+  'your_jwt_secret',
+]
+
+if (
+  !jwtSecret ||
+  !jwtSecret.trim() ||
+  exampleSecrets.includes(jwtSecret.trim().toLowerCase())
+) {
+  throw new Error('JWT_SECRET must be set to a secure value in backend/.env')
 }
 
 const JWT_SECRET: string = jwtSecret

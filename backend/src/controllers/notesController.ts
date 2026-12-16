@@ -1,6 +1,6 @@
 import { Request, Response } from 'express'
 import { ResultSetHeader, RowDataPacket } from 'mysql2'
-import db from '../config/database'
+import db from '../config/notesDatabase'
 
 interface Note extends RowDataPacket {
   id: number
@@ -81,7 +81,7 @@ export const createNote = async (req: Request, res: Response) => {
 
     const noteTitle = typeof title === 'string' ? title.trim() : ''
 
-    if (noteTitle.length > 255) {
+    if ([...noteTitle].length > 255) {
       return res.status(400).json({ message: 'Note title cannot exceed 255 characters' })
     }
 
@@ -117,7 +117,7 @@ export const updateNote = async (req: Request, res: Response) => {
 
     const noteTitle = typeof title === 'string' ? title.trim() : ''
 
-    if (noteTitle.length > 255) {
+    if ([...noteTitle].length > 255) {
       return res.status(400).json({ message: 'Note title cannot exceed 255 characters' })
     }
 
