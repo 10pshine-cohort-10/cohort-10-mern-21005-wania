@@ -192,75 +192,83 @@ export const checkLoginAttempts = async (
 export const releaseLoginReservation = async (
   reservationId: string,
 ) => {
-  await cleanupDb.execute(
-    `DELETE FROM login_attempt_reservations
-     WHERE reservation_id = ?`,
-    [reservationId],
-  )
+  try {
+    await cleanupDb.execute(
+      `DELETE FROM login_attempt_reservations
+       WHERE reservation_id = ?`,
+      [reservationId],
+    )
+  } catch (error) {
+    throw error
+  }
 }
 
 export const recordFailedLogin = async (
   ip: string,
   reservationId: string,
 ) => {
-  await withTransaction(async (connection) => {
-    await connection.execute(
-      `INSERT IGNORE INTO login_attempts
-       (ip_address, failed_attempts, first_attempt_at, blocked_until)
-       VALUES (?, 0, ?, NULL)`,
-      [ip, Date.now()],
-    )
+  try {
+    await withTransaction(async (connection) => {
+      await connection.execute(
+        `INSERT IGNORE INTO login_attempts
+         (ip_address, failed_attempts, first_attempt_at, blocked_until)
+         VALUES (?, 0, ?, NULL)`,
+        [ip, Date.now()],
+      )
 
-    const [rows] = await connection.execute<LoginAttemptRow[]>(
-      `SELECT failed_attempts, first_attempt_at, blocked_until
-       FROM login_attempts
-       WHERE ip_address = ?
-       FOR UPDATE`,
-      [ip],
-    )
+      const [rows] = await connection.execute<LoginAttemptRow[]>(
+        `SELECT failed_attempts, first_attempt_at, blocked_until
+         FROM login_attempts
+         WHERE ip_address = ?
+         FOR UPDATE`,
+        [ip],
+      )
 
-    const now = Date.now()
-    const windowStart = now - ATTEMPT_WINDOW
-    const blockedUntil = now + BLOCK_DURATION
-    const attempt = rows[0]
+      const now = Date.now()
+      const windowStart = now - ATTEMPT_WINDOW
+      const blockedUntil = now + BLOCK_DURATION
+      const attempt = rows[0]
 
-    let failedAttempts = Number(attempt.failed_attempts)
-    let firstAttemptAt = Number(attempt.first_attempt_at)
+      let failedAttempts = Number(attempt.failed_attempts)
+      let firstAttemptAt = Number(attempt.first_attempt_at)
 
-    let currentBlock =
-      attempt.blocked_until === null
-        ? null
-        : Number(attempt.blocked_until)
+      let currentBlock =
+        attempt.blocked_until === null
+          ? null
+          : Number(attempt.blocked_until)
 
-    if (
-      (currentBlock !== null && currentBlock <= now) ||
-      (currentBlock === null && firstAttemptAt <= windowStart)
-    ) {
-      failedAttempts = 0
-      firstAttemptAt = now
-      currentBlock = null
-    }
+      if (
+        (currentBlock !== null && currentBlock <= now) ||
+        (currentBlock === null && firstAttemptAt <= windowStart)
+      ) {
+        failedAttempts = 0
+        firstAttemptAt = now
+        currentBlock = null
+      }
 
-    failedAttempts += 1
+      failedAttempts += 1
 
-    const newBlock =
-      failedAttempts >= MAX_ATTEMPTS
-        ? blockedUntil
-        : currentBlock
+      const newBlock =
+        failedAttempts >= MAX_ATTEMPTS
+          ? blockedUntil
+          : currentBlock
 
-    await connection.execute(
-      `UPDATE login_attempts
-       SET failed_attempts = ?,
-           first_attempt_at = ?,
-           blocked_until = ?
-       WHERE ip_address = ?`,
-      [failedAttempts, firstAttemptAt, newBlock, ip],
-    )
+      await connection.execute(
+        `UPDATE login_attempts
+         SET failed_attempts = ?,
+             first_attempt_at = ?,
+             blocked_until = ?
+         WHERE ip_address = ?`,
+        [failedAttempts, firstAttemptAt, newBlock, ip],
+      )
 
-    await connection.execute(
-      `DELETE FROM login_attempt_reservations
-       WHERE reservation_id = ?`,
-      [reservationId],
-    )
-  })
+      await connection.execute(
+        `DELETE FROM login_attempt_reservations
+         WHERE reservation_id = ?`,
+        [reservationId],
+      )
+    })
+  } catch (error) {
+    throw error
+  }
 }

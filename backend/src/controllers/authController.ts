@@ -21,43 +21,89 @@ type LoginRequest = {
   password?: string
 }
 
+const CLEANUP_WAIT_LIMIT = 5000
+
+const cleanupTasks = new Map<string, Promise<boolean>>()
+
+const isRetryableCleanupError = (error: unknown): boolean => {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    'code' in error &&
+    typeof error.code === 'string' &&
+    [
+      'POOL_ENQUEUELIMIT',
+      'ER_LOCK_DEADLOCK',
+      'ER_LOCK_WAIT_TIMEOUT',
+      'PROTOCOL_CONNECTION_LOST',
+      'ECONNRESET',
+      'ETIMEDOUT',
+      'ECONNREFUSED',
+      'EPIPE',
+      'EHOSTUNREACH',
+    ].includes(error.code)
+  )
+}
+
+const startBackgroundCleanup = (
+  reservationId: string,
+): Promise<boolean> => {
+  const existingTask = cleanupTasks.get(reservationId)
+
+  if (existingTask) {
+    return existingTask
+  }
+
+  const task = (async () => {
+    let attempt = 0
+
+    while (true) {
+      try {
+        await releaseLoginReservation(reservationId)
+        return true
+      } catch (error) {
+        if (!isRetryableCleanupError(error)) {
+          console.error('Failed to release login reservation:', error)
+          return false
+        }
+
+        attempt += 1
+
+        await new Promise((resolve) =>
+          setTimeout(resolve, Math.min(attempt * 250, 5000)),
+        )
+      }
+    }
+  })()
+
+  cleanupTasks.set(reservationId, task)
+
+  void task.finally(() => {
+    cleanupTasks.delete(reservationId)
+  })
+
+  return task
+}
+
 const releaseReservationSafely = async (
   reservationId: string,
 ): Promise<boolean> => {
-  let attempt = 0
+  const cleanupTask = startBackgroundCleanup(reservationId)
 
-  while (true) {
-    try {
-      await releaseLoginReservation(reservationId)
-      return true
-    } catch (error) {
-      const isRetryable =
-        typeof error === 'object' &&
-        error !== null &&
-        'code' in error &&
-        typeof error.code === 'string' &&
-        [
-          'POOL_ENQUEUELIMIT',
-          'ER_LOCK_DEADLOCK',
-          'ER_LOCK_WAIT_TIMEOUT',
-          'PROTOCOL_CONNECTION_LOST',
-          'ECONNRESET',
-          'ETIMEDOUT',
-          'ECONNREFUSED',
-          'EPIPE',
-          'EHOSTUNREACH',
-        ].includes(error.code)
+  let timeout: ReturnType<typeof setTimeout> | undefined
 
-      if (!isRetryable) {
-        console.error('Failed to release login reservation:', error)
-        return false
-      }
+  const timedOut = new Promise<false>((resolve) => {
+    timeout = setTimeout(
+      () => resolve(false),
+      CLEANUP_WAIT_LIMIT,
+    )
+  })
 
-      attempt += 1
-
-      await new Promise((resolve) =>
-        setTimeout(resolve, Math.min(attempt * 250, 5000)),
-      )
+  try {
+    return await Promise.race([cleanupTask, timedOut])
+  } finally {
+    if (timeout) {
+      clearTimeout(timeout)
     }
   }
 }
