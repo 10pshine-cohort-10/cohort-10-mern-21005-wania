@@ -2,7 +2,7 @@ import { Request, Response, NextFunction } from 'express'
 import { RowDataPacket } from 'mysql2'
 import type { PoolConnection } from 'mysql2/promise'
 import { randomUUID } from 'crypto'
-import db from '../config/database'
+import db, { cleanupDb } from '../config/database'
 
 type LoginAttemptRow = RowDataPacket & {
   failed_attempts: number
@@ -30,7 +30,7 @@ const BLOCK_DURATION = 15 * 60 * 1000
 const RESERVATION_DURATION = 5 * 60 * 1000
 const MAX_TRANSACTION_RETRIES = 3
 
-const isRetryableError = (error: unknown) => {
+const isRetryableError = (error: unknown): boolean => {
   return (
     typeof error === 'object' &&
     error !== null &&
@@ -61,6 +61,7 @@ const withTransaction = async <T>(
         try {
           await connection.rollback()
         } catch {
+          // Preserve the original error.
         }
       }
 
@@ -74,7 +75,9 @@ const withTransaction = async <T>(
     }
 
     if (shouldRetry) {
-      await new Promise((resolve) => setTimeout(resolve, attempt * 100))
+      await new Promise((resolve) =>
+        setTimeout(resolve, attempt * 100),
+      )
     }
   }
 
@@ -111,9 +114,10 @@ export const checkLoginAttempts = async (
         let failedAttempts = Number(attempt.failed_attempts)
 
         const firstAttemptAt = Number(attempt.first_attempt_at)
-        const blockedUntil = attempt.blocked_until === null
-          ? null
-          : Number(attempt.blocked_until)
+        const blockedUntil =
+          attempt.blocked_until === null
+            ? null
+            : Number(attempt.blocked_until)
 
         if (
           (blockedUntil !== null && now >= blockedUntil) ||
@@ -188,8 +192,9 @@ export const checkLoginAttempts = async (
 export const releaseLoginReservation = async (
   reservationId: string,
 ) => {
-  await db.execute(
-    'DELETE FROM login_attempt_reservations WHERE reservation_id = ?',
+  await cleanupDb.execute(
+    `DELETE FROM login_attempt_reservations
+     WHERE reservation_id = ?`,
     [reservationId],
   )
 }
@@ -222,9 +227,10 @@ export const recordFailedLogin = async (
     let failedAttempts = Number(attempt.failed_attempts)
     let firstAttemptAt = Number(attempt.first_attempt_at)
 
-    let currentBlock = attempt.blocked_until === null
-      ? null
-      : Number(attempt.blocked_until)
+    let currentBlock =
+      attempt.blocked_until === null
+        ? null
+        : Number(attempt.blocked_until)
 
     if (
       (currentBlock !== null && currentBlock <= now) ||
@@ -237,9 +243,10 @@ export const recordFailedLogin = async (
 
     failedAttempts += 1
 
-    const newBlock = failedAttempts >= MAX_ATTEMPTS
-      ? blockedUntil
-      : currentBlock
+    const newBlock =
+      failedAttempts >= MAX_ATTEMPTS
+        ? blockedUntil
+        : currentBlock
 
     await connection.execute(
       `UPDATE login_attempts
@@ -251,7 +258,8 @@ export const recordFailedLogin = async (
     )
 
     await connection.execute(
-      'DELETE FROM login_attempt_reservations WHERE reservation_id = ?',
+      `DELETE FROM login_attempt_reservations
+       WHERE reservation_id = ?`,
       [reservationId],
     )
   })

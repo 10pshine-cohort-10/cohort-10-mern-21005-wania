@@ -1,4 +1,3 @@
-
 import { Request, Response } from 'express'
 import {
   AuthError,
@@ -22,13 +21,15 @@ type LoginRequest = {
   password?: string
 }
 
-const releaseReservationSafely = async (reservationId: string) => {
-  const maxRetries = 3
+const releaseReservationSafely = async (
+  reservationId: string,
+): Promise<boolean> => {
+  let attempt = 0
 
-  for (let attempt = 1; attempt <= maxRetries; attempt++) {
+  while (true) {
     try {
       await releaseLoginReservation(reservationId)
-      return
+      return true
     } catch (error) {
       const isRetryable =
         typeof error === 'object' &&
@@ -36,20 +37,26 @@ const releaseReservationSafely = async (reservationId: string) => {
         'code' in error &&
         typeof error.code === 'string' &&
         [
+          'POOL_ENQUEUELIMIT',
           'ER_LOCK_DEADLOCK',
           'ER_LOCK_WAIT_TIMEOUT',
           'PROTOCOL_CONNECTION_LOST',
           'ECONNRESET',
           'ETIMEDOUT',
+          'ECONNREFUSED',
+          'EPIPE',
+          'EHOSTUNREACH',
         ].includes(error.code)
 
-      if (!isRetryable || attempt === maxRetries) {
+      if (!isRetryable) {
         console.error('Failed to release login reservation:', error)
-        return
+        return false
       }
 
+      attempt += 1
+
       await new Promise((resolve) =>
-        setTimeout(resolve, attempt * 100),
+        setTimeout(resolve, Math.min(attempt * 250, 5000)),
       )
     }
   }
@@ -114,10 +121,6 @@ export const login = async (
   const ip = res.locals.loginAttemptIp
 
   if (!reservationId || !ip) {
-    if (reservationId) {
-      await releaseReservationSafely(reservationId)
-    }
-
     return res.status(500).json({
       message: 'Unable to process login. Please try again.',
     })
@@ -146,17 +149,12 @@ export const login = async (
     })
   }
 
+  let result
+
   try {
-    const result = await loginUser({
+    result = await loginUser({
       email: email.trim(),
       password,
-    })
-
-    await releaseReservationSafely(reservationId)
-
-    return res.status(200).json({
-      message: 'Login successful',
-      ...result,
     })
   } catch (error) {
     if (error instanceof AuthError) {
@@ -184,12 +182,25 @@ export const login = async (
       })
     }
 
-    await releaseReservationSafely(reservationId)
-
     console.error('Login error:', error)
+    await releaseReservationSafely(reservationId)
 
     return res.status(500).json({
       message: 'Unable to process login. Please try again.',
     })
   }
+
+  const reservationReleased =
+    await releaseReservationSafely(reservationId)
+
+  if (!reservationReleased) {
+    return res.status(503).json({
+      message: 'Unable to complete login. Please try again.',
+    })
+  }
+
+  return res.status(200).json({
+    message: 'Login successful',
+    ...result,
+  })
 }
