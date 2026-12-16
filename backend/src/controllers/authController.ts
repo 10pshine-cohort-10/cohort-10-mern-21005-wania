@@ -22,6 +22,7 @@ type LoginRequest = {
 }
 
 const CLEANUP_WAIT_LIMIT = 5000
+const MAX_CLEANUP_TASKS = 50
 
 const cleanupTasks = new Map<string, Promise<boolean>>()
 
@@ -59,59 +60,71 @@ const startBackgroundCleanup = (
     return existingTask
   }
 
+  if (cleanupTasks.size >= MAX_CLEANUP_TASKS) {
+    console.warn('Maximum background cleanup tasks reached.')
+    return Promise.resolve(false)
+  }
+
   const task = (async () => {
     let attempt = 0
+    let retryTimer: ReturnType<typeof setTimeout> | undefined
 
-    while (Date.now() < expiresAt) {
-      let timeout: ReturnType<typeof setTimeout> | undefined
+    try {
+      while (Date.now() < expiresAt) {
+        let timeout: ReturnType<typeof setTimeout> | undefined
 
-      try {
-        const remainingTime = expiresAt - Date.now()
+        try {
+          const remainingTime = expiresAt - Date.now()
 
-        const cleanupResult = await Promise.race([
-          releaseLoginReservation(reservationId).then(() => true),
-          new Promise<false>((resolve) => {
-            timeout = setTimeout(resolve, remainingTime, false)
-          }),
-        ])
+          const cleanupResult = await Promise.race([
+            releaseLoginReservation(reservationId).then(() => true),
+            new Promise<false>((resolve) => {
+              timeout = setTimeout(resolve, remainingTime, false)
+            }),
+          ])
 
-        if (timeout) {
-          clearTimeout(timeout)
+          if (timeout) {
+            clearTimeout(timeout)
+          }
+
+          if (!cleanupResult) {
+            return false
+          }
+
+          return true
+        } catch (error) {
+          if (timeout) {
+            clearTimeout(timeout)
+          }
+
+          if (!isRetryableCleanupError(error)) {
+            console.error('Failed to release login reservation:', error)
+            return false
+          }
+
+          attempt += 1
+
+          const remainingTime = expiresAt - Date.now()
+
+          if (remainingTime <= 0) {
+            return false
+          }
+
+          await new Promise<void>((resolve) => {
+            retryTimer = setTimeout(() => {
+              retryTimer = undefined
+              resolve()
+            }, Math.min(attempt * 250, 5000, remainingTime))
+          })
         }
+      }
 
-        if (!cleanupResult) {
-          return false
-        }
-
-        return true
-      } catch (error) {
-        if (timeout) {
-          clearTimeout(timeout)
-        }
-
-        if (!isRetryableCleanupError(error)) {
-          console.error('Failed to release login reservation:', error)
-          return false
-        }
-
-        attempt += 1
-
-        const remainingTime = expiresAt - Date.now()
-
-        if (remainingTime <= 0) {
-          return false
-        }
-
-        await new Promise((resolve) =>
-          setTimeout(
-            resolve,
-            Math.min(attempt * 250, 5000, remainingTime),
-          ),
-        )
+      return false
+    } finally {
+      if (retryTimer) {
+        clearTimeout(retryTimer)
       }
     }
-
-    return false
   })()
 
   cleanupTasks.set(reservationId, task)
@@ -279,14 +292,18 @@ export const login = async (
     })
   }
 
-  const reservationReleased =
-    await releaseReservationSafely(reservationId, expiresAt)
-
-  if (!reservationReleased) {
-    return res.status(503).json({
-      message: 'Unable to complete login. Please try again.',
+  void startBackgroundCleanup(reservationId, expiresAt)
+    .then((released) => {
+      if (!released) {
+        console.warn(
+          'Login successful, but reservation cleanup failed:',
+          reservationId,
+        )
+      }
     })
-  }
+    .catch((error) => {
+      console.error('Background reservation cleanup error:', error)
+    })
 
   return res.status(200).json({
     message: 'Login successful',

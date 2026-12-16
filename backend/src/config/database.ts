@@ -22,4 +22,11 @@ export const cleanupDb = mysql.createPool({
   queueLimit: 50,
 })
 
+export const failureDb = mysql.createPool({
+  ...dbConfig,
+  waitForConnections: true,
+  connectionLimit: 2,
+  queueLimit: 20,
+})
+
 export default db

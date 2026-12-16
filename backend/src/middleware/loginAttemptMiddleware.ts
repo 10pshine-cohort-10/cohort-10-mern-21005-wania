@@ -2,7 +2,7 @@ import { Request, Response, NextFunction } from 'express'
 import { RowDataPacket } from 'mysql2'
 import type { PoolConnection } from 'mysql2/promise'
 import { randomUUID } from 'crypto'
-import db, { cleanupDb } from '../config/database'
+import db, { cleanupDb, failureDb } from '../config/database'
 
 type LoginAttemptRow = RowDataPacket & {
   failed_attempts: number
@@ -43,6 +43,7 @@ const isRetryableError = (error: unknown): boolean => {
 }
 
 const withTransaction = async <T>(
+  pool: typeof db,
   operation: (connection: PoolConnection) => Promise<T>,
 ): Promise<T> => {
   for (let attempt = 1; attempt <= MAX_TRANSACTION_RETRIES; attempt++) {
@@ -50,7 +51,7 @@ const withTransaction = async <T>(
     let shouldRetry = false
 
     try {
-      connection = await db.getConnection()
+      connection = await pool.getConnection()
       await connection.beginTransaction()
 
       const result = await operation(connection)
@@ -95,6 +96,7 @@ export const checkLoginAttempts = async (
 
   try {
     const result = await withTransaction<LoginCheckResult>(
+      db,
       async (connection) => {
         await connection.execute(
           `INSERT IGNORE INTO login_attempts
@@ -213,66 +215,69 @@ export const recordFailedLogin = async (
   reservationId: string,
 ) => {
   try {
-    await withTransaction(async (connection) => {
-      await connection.execute(
-        `INSERT IGNORE INTO login_attempts
-         (ip_address, failed_attempts, first_attempt_at, blocked_until)
-         VALUES (?, 0, ?, NULL)`,
-        [ip, Date.now()],
-      )
+    await withTransaction(
+      failureDb,
+      async (connection) => {
+        await connection.execute(
+          `INSERT IGNORE INTO login_attempts
+           (ip_address, failed_attempts, first_attempt_at, blocked_until)
+           VALUES (?, 0, ?, NULL)`,
+          [ip, Date.now()],
+        )
 
-      const [rows] = await connection.execute<LoginAttemptRow[]>(
-        `SELECT failed_attempts, first_attempt_at, blocked_until
-         FROM login_attempts
-         WHERE ip_address = ?
-         FOR UPDATE`,
-        [ip],
-      )
+        const [rows] = await connection.execute<LoginAttemptRow[]>(
+          `SELECT failed_attempts, first_attempt_at, blocked_until
+           FROM login_attempts
+           WHERE ip_address = ?
+           FOR UPDATE`,
+          [ip],
+        )
 
-      const now = Date.now()
-      const windowStart = now - ATTEMPT_WINDOW
-      const blockedUntil = now + BLOCK_DURATION
-      const attempt = rows[0]
+        const now = Date.now()
+        const windowStart = now - ATTEMPT_WINDOW
+        const blockedUntil = now + BLOCK_DURATION
+        const attempt = rows[0]
 
-      let failedAttempts = Number(attempt.failed_attempts)
-      let firstAttemptAt = Number(attempt.first_attempt_at)
+        let failedAttempts = Number(attempt.failed_attempts)
+        let firstAttemptAt = Number(attempt.first_attempt_at)
 
-      let currentBlock =
-        attempt.blocked_until === null
-          ? null
-          : Number(attempt.blocked_until)
+        let currentBlock =
+          attempt.blocked_until === null
+            ? null
+            : Number(attempt.blocked_until)
 
-      if (
-        (currentBlock !== null && currentBlock <= now) ||
-        (currentBlock === null && firstAttemptAt <= windowStart)
-      ) {
-        failedAttempts = 0
-        firstAttemptAt = now
-        currentBlock = null
-      }
+        if (
+          (currentBlock !== null && currentBlock <= now) ||
+          (currentBlock === null && firstAttemptAt <= windowStart)
+        ) {
+          failedAttempts = 0
+          firstAttemptAt = now
+          currentBlock = null
+        }
 
-      failedAttempts += 1
+        failedAttempts += 1
 
-      const newBlock =
-        failedAttempts >= MAX_ATTEMPTS
-          ? blockedUntil
-          : currentBlock
+        const newBlock =
+          failedAttempts >= MAX_ATTEMPTS
+            ? blockedUntil
+            : currentBlock
 
-      await connection.execute(
-        `UPDATE login_attempts
-         SET failed_attempts = ?,
-             first_attempt_at = ?,
-             blocked_until = ?
-         WHERE ip_address = ?`,
-        [failedAttempts, firstAttemptAt, newBlock, ip],
-      )
+        await connection.execute(
+          `UPDATE login_attempts
+           SET failed_attempts = ?,
+               first_attempt_at = ?,
+               blocked_until = ?
+           WHERE ip_address = ?`,
+          [failedAttempts, firstAttemptAt, newBlock, ip],
+        )
 
-      await connection.execute(
-        `DELETE FROM login_attempt_reservations
-         WHERE reservation_id = ?`,
-        [reservationId],
-      )
-    })
+        await connection.execute(
+          `DELETE FROM login_attempt_reservations
+           WHERE reservation_id = ?`,
+          [reservationId],
+        )
+      },
+    )
   } catch (error) {
     throw error
   }

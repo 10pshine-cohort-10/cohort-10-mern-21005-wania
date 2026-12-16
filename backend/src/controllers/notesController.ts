@@ -29,12 +29,38 @@ export const getNotes = async (req: Request, res: Response) => {
     const userId = getUserId(req, res)
     if (userId === null) return
 
+    const requestedPage = Number(req.query.page) || 1
+    const requestedLimit = Number(req.query.limit) || 20
+
+    const page = Math.max(1, Math.floor(requestedPage))
+    const limit = Math.min(50, Math.max(1, Math.floor(requestedLimit)))
+    const offset = (page - 1) * limit
+
     const [notes] = await db.execute<Note[]>(
-      'SELECT * FROM notes WHERE user_id = ? ORDER BY updated_at DESC',
+      `SELECT * FROM notes
+       WHERE user_id = ?
+       ORDER BY updated_at DESC
+       LIMIT ? OFFSET ?`,
+      [userId, limit, offset],
+    )
+
+    const [countResult] = await db.execute<RowDataPacket[]>(
+      'SELECT COUNT(*) AS total FROM notes WHERE user_id = ?',
       [userId],
     )
 
-    return res.status(200).json(notes)
+    const totalNotes = Number(countResult[0].total)
+    const totalPages = Math.ceil(totalNotes / limit)
+
+    return res.status(200).json({
+      notes,
+      pagination: {
+        page,
+        limit,
+        totalNotes,
+        totalPages,
+      },
+    })
   } catch (error) {
     console.error('Error fetching notes:', error)
     return res.status(500).json({ message: 'Failed to fetch notes' })
