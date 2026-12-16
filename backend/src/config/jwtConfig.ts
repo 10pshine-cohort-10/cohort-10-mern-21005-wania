@@ -5,6 +5,8 @@ const exampleSecrets = [
   'your-secret-key',
   'secret',
   'your_jwt_secret',
+  'replace_with_a_secure_random_secret',
+  'your_generated_secret',
 ]
 
 if (

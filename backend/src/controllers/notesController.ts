@@ -11,6 +11,10 @@ interface Note extends RowDataPacket {
   updated_at: Date
 }
 
+interface NoteCount extends RowDataPacket {
+  total: number
+}
+
 const getUserId = (req: Request, res: Response): number | null => {
   if (!req.userId) {
     res.status(401).json({ message: 'Authentication required' })
@@ -39,12 +43,12 @@ export const getNotes = async (req: Request, res: Response) => {
     const [notes] = await db.execute<Note[]>(
       `SELECT * FROM notes
        WHERE user_id = ?
-       ORDER BY updated_at DESC
+       ORDER BY updated_at DESC, id DESC
        LIMIT ? OFFSET ?`,
       [userId, limit, offset],
     )
 
-    const [countResult] = await db.execute<RowDataPacket[]>(
+    const [countResult] = await db.execute<NoteCount[]>(
       'SELECT COUNT(*) AS total FROM notes WHERE user_id = ?',
       [userId],
     )

@@ -19,7 +19,9 @@ CREATE TABLE IF NOT EXISTS login_attempt_reservations (
   reservation_id CHAR(36) PRIMARY KEY,
   ip_address VARCHAR(45) NOT NULL,
   expires_at BIGINT NOT NULL,
-  INDEX (ip_address)
+  cleanup_requested TINYINT(1) NOT NULL DEFAULT 0,
+  INDEX (ip_address),
+  INDEX (cleanup_requested)
 );
 
 CREATE TABLE IF NOT EXISTS notes (

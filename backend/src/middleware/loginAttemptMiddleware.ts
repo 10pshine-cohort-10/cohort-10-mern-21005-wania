@@ -152,8 +152,10 @@ export const checkLoginAttempts = async (
           await connection.execute<ReservationCountRow[]>(
             `SELECT COUNT(*) AS active_count
              FROM login_attempt_reservations
-             WHERE ip_address = ?`,
-            [ip],
+             WHERE ip_address = ?
+             AND cleanup_requested = 0
+             AND expires_at > ?`,
+            [ip, now],
           )
 
         const activeCount = Number(countRows[0].active_count)
@@ -208,6 +210,17 @@ export const releaseLoginReservation = async (
   } catch (error) {
     throw error
   }
+}
+
+export const requestLoginReservationCleanup = async (
+  reservationId: string,
+) => {
+  await cleanupDb.execute(
+    `UPDATE login_attempt_reservations
+     SET cleanup_requested = 1
+     WHERE reservation_id = ?`,
+    [reservationId],
+  )
 }
 
 export const recordFailedLogin = async (
