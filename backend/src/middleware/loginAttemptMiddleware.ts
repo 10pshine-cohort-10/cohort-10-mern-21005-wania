@@ -17,11 +17,13 @@ type ReservationCountRow = RowDataPacket & {
 type LoginCheckResult = {
   blocked: boolean
   reservationId?: string
+  reservationExpiresAt?: number
 }
 
 export type LoginReservationLocals = {
   loginReservationId?: string
   loginAttemptIp?: string
+  loginReservationExpiresAt?: number
 }
 
 const MAX_ATTEMPTS = 5
@@ -159,17 +161,19 @@ export const checkLoginAttempts = async (
         }
 
         const reservationId = randomUUID()
+        const reservationExpiresAt = now + RESERVATION_DURATION
 
         await connection.execute(
           `INSERT INTO login_attempt_reservations
            (reservation_id, ip_address, expires_at)
            VALUES (?, ?, ?)`,
-          [reservationId, ip, now + RESERVATION_DURATION],
+          [reservationId, ip, reservationExpiresAt],
         )
 
         return {
           blocked: false,
           reservationId,
+          reservationExpiresAt,
         }
       },
     )
@@ -182,6 +186,7 @@ export const checkLoginAttempts = async (
 
     res.locals.loginReservationId = result.reservationId
     res.locals.loginAttemptIp = ip
+    res.locals.loginReservationExpiresAt = result.reservationExpiresAt
 
     return next()
   } catch (error) {
