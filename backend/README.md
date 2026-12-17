@@ -15,27 +15,42 @@ If you already have an existing `notes_app` database, follow these steps to appl
 1. Open MySQL Workbench and select the `notes_app` database.
 2. Open `database/migrations/001_add_cleanup_requested.sql`.
 3. Run the migration script once to add the reservation cleanup column and index.
-4. Open `database/schema.sql` and run it to create any missing tables, including the `notes` table.
+4. Open `database/migrations/002_add_reservation_time_source.sql`.
+5. Run the migration script once to add the reservation time-source column.
+6. Open `database/schema.sql` and run it to create any missing tables, including the `notes` table.
 
-**Note:** Do not run the migration again if the column and index already exist. The schema uses `CREATE TABLE IF NOT EXISTS`, so existing tables will not be recreated.
+**Note:** Do not run a migration again if its column and index already exist. The schema uses `CREATE TABLE IF NOT EXISTS`, so existing tables will not be recreated.
 
 ### Rolling Back to an Older Version
 
-The older version counts all remaining reservations, including those marked for cleanup. Before switching back to the older version:
+Before switching back to the older version:
 
 1. Stop sending new traffic to the newer version.
-2. Allow in-flight login requests to finish.
-3. Give the cleanup worker time to process pending reservations.
-4. Check whether any reservations remain by running:
+2. Allow all in-flight login requests to finish.
+3. Stop the newer backend instances and their cleanup workers.
+4. Check whether any reservations remain:
 
    ```sql
    SELECT COUNT(*) AS remaining_reservations
    FROM login_attempt_reservations;
    ```
 
-5. Switch back to the older version only when the count reaches `0`.
+5. If the count is greater than `0`, first confirm that all backend instances have stopped and no login requests are still running. Then clear the remaining reservations:
 
-This prevents the older version from counting reservations left behind by the newer version and temporarily blocking login attempts.
+   ```sql
+   DELETE FROM login_attempt_reservations;
+   ```
+
+6. Verify that the table is empty:
+
+   ```sql
+   SELECT COUNT(*) AS remaining_reservations
+   FROM login_attempt_reservations;
+   ```
+
+7. Switch back to the older version only when the count reaches `0`.
+
+The manual cleanup does not depend on the newer cleanup worker. Only clear reservations after all login traffic has stopped and all in-flight requests have finished.
 
 ## Environment Configuration
 

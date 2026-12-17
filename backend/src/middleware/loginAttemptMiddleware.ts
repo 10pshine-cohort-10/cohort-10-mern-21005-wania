@@ -158,11 +158,18 @@ export const checkLoginAttempts = async (
           )
 
         const reservationNow = Number(timeRows[0].db_now_ms)
+        const applicationNow = Date.now()
 
+        // Expire reservations using the clock that created them.
         await connection.execute(
           `DELETE FROM login_attempt_reservations
-           WHERE ip_address = ? AND expires_at <= ?`,
-          [ip, reservationNow],
+           WHERE ip_address = ?
+             AND (
+               (time_source = 'application' AND expires_at <= ?)
+               OR
+               (time_source = 'database' AND expires_at <= ?)
+             )`,
+          [ip, applicationNow, reservationNow],
         )
 
         const [countRows] =
@@ -170,9 +177,13 @@ export const checkLoginAttempts = async (
             `SELECT COUNT(*) AS active_count
              FROM login_attempt_reservations
              WHERE ip_address = ?
-             AND cleanup_requested = 0
-             AND expires_at > ?`,
-            [ip, reservationNow],
+               AND cleanup_requested = 0
+               AND (
+                 (time_source = 'application' AND expires_at > ?)
+                 OR
+                 (time_source = 'database' AND expires_at > ?)
+               )`,
+            [ip, applicationNow, reservationNow],
           )
 
         const activeCount = Number(countRows[0].active_count)
@@ -187,8 +198,8 @@ export const checkLoginAttempts = async (
 
         await connection.execute(
           `INSERT INTO login_attempt_reservations
-           (reservation_id, ip_address, expires_at)
-           VALUES (?, ?, ?)`,
+           (reservation_id, ip_address, expires_at, time_source)
+           VALUES (?, ?, ?, 'database')`,
           [reservationId, ip, reservationExpiresAt],
         )
 

@@ -19,6 +19,7 @@ CREATE TABLE IF NOT EXISTS login_attempt_reservations (
   reservation_id CHAR(36) PRIMARY KEY,
   ip_address VARCHAR(45) NOT NULL,
   expires_at BIGINT NOT NULL,
+  time_source VARCHAR(20) NOT NULL DEFAULT 'application',
   cleanup_requested TINYINT(1) NOT NULL DEFAULT 0,
   INDEX (ip_address),
   INDEX idx_cleanup_requested (cleanup_requested)
