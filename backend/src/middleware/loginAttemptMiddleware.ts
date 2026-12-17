@@ -3,7 +3,7 @@ import { RowDataPacket } from 'mysql2'
 import type { PoolConnection } from 'mysql2/promise'
 import { randomUUID } from 'crypto'
 import db, { failureDb } from '../config/database'
-import { scheduleReservationCleanup } from '../services/reservationCleanupService'
+import { markReservationForCleanup } from '../services/reservationCleanupService'
 
 type LoginAttemptRow = RowDataPacket & {
   failed_attempts: number
@@ -13,6 +13,10 @@ type LoginAttemptRow = RowDataPacket & {
 
 type ReservationCountRow = RowDataPacket & {
   active_count: number
+}
+
+type DatabaseTimeRow = RowDataPacket & {
+  database_now_ms: number
 }
 
 type LoginCheckResult = {
@@ -41,6 +45,16 @@ const isRetryableError = (error: unknown): boolean => {
     (error.code === 'ER_LOCK_DEADLOCK' ||
       error.code === 'ER_LOCK_WAIT_TIMEOUT')
   )
+}
+
+const getDatabaseTime = async (
+  connection: PoolConnection,
+): Promise<number> => {
+  const [rows] = await connection.execute<DatabaseTimeRow[]>(
+    `SELECT CAST(UNIX_TIMESTAMP(NOW(3)) * 1000 AS UNSIGNED) AS database_now_ms`,
+  )
+
+  return Number(rows[0].database_now_ms)
 }
 
 const withTransaction = async <T>(
@@ -99,11 +113,13 @@ export const checkLoginAttempts = async (
     const result = await withTransaction<LoginCheckResult>(
       db,
       async (connection) => {
+        const now = await getDatabaseTime(connection)
+
         await connection.execute(
           `INSERT IGNORE INTO login_attempts
            (ip_address, failed_attempts, first_attempt_at, blocked_until)
            VALUES (?, 0, ?, NULL)`,
-          [ip, Date.now()],
+          [ip, now],
         )
 
         const [rows] = await connection.execute<LoginAttemptRow[]>(
@@ -114,7 +130,6 @@ export const checkLoginAttempts = async (
           [ip],
         )
 
-        const now = Date.now()
         const attempt = rows[0]
         let failedAttempts = Number(attempt.failed_attempts)
 
@@ -199,93 +214,88 @@ export const checkLoginAttempts = async (
   }
 }
 
-export const releaseLoginReservation = (
+export const releaseLoginReservation = async (
   reservationId: string,
-  expiresAt: number,
-): boolean => {
-  return scheduleReservationCleanup(
-    reservationId,
-    'delete',
-    expiresAt,
-  )
+): Promise<boolean> => {
+  return markReservationForCleanup(reservationId)
 }
 
-export const requestLoginReservationCleanup = (
+export const requestLoginReservationCleanup = async (
   reservationId: string,
-  expiresAt: number,
-): boolean => {
-  return scheduleReservationCleanup(
-    reservationId,
-    'mark',
-    expiresAt,
-  )
+): Promise<boolean> => {
+  return markReservationForCleanup(reservationId)
 }
 
 export const recordFailedLogin = async (
   ip: string,
   reservationId: string,
 ) => {
-  await withTransaction(
-    failureDb,
-    async (connection) => {
-      await connection.execute(
-        `INSERT IGNORE INTO login_attempts
-         (ip_address, failed_attempts, first_attempt_at, blocked_until)
-         VALUES (?, 0, ?, NULL)`,
-        [ip, Date.now()],
-      )
+  try {
+    await withTransaction(
+      failureDb,
+      async (connection) => {
+        const now = await getDatabaseTime(connection)
 
-      const [rows] = await connection.execute<LoginAttemptRow[]>(
-        `SELECT failed_attempts, first_attempt_at, blocked_until
-         FROM login_attempts
-         WHERE ip_address = ?
-         FOR UPDATE`,
-        [ip],
-      )
+        await connection.execute(
+          `INSERT IGNORE INTO login_attempts
+           (ip_address, failed_attempts, first_attempt_at, blocked_until)
+           VALUES (?, 0, ?, NULL)`,
+          [ip, now],
+        )
 
-      const now = Date.now()
-      const windowStart = now - ATTEMPT_WINDOW
-      const blockedUntil = now + BLOCK_DURATION
-      const attempt = rows[0]
+        const [rows] = await connection.execute<LoginAttemptRow[]>(
+          `SELECT failed_attempts, first_attempt_at, blocked_until
+           FROM login_attempts
+           WHERE ip_address = ?
+           FOR UPDATE`,
+          [ip],
+        )
 
-      let failedAttempts = Number(attempt.failed_attempts)
-      let firstAttemptAt = Number(attempt.first_attempt_at)
+        const windowStart = now - ATTEMPT_WINDOW
+        const blockedUntil = now + BLOCK_DURATION
+        const attempt = rows[0]
 
-      let currentBlock =
-        attempt.blocked_until === null
-          ? null
-          : Number(attempt.blocked_until)
+        let failedAttempts = Number(attempt.failed_attempts)
+        let firstAttemptAt = Number(attempt.first_attempt_at)
 
-      if (
-        (currentBlock !== null && currentBlock <= now) ||
-        (currentBlock === null && firstAttemptAt <= windowStart)
-      ) {
-        failedAttempts = 0
-        firstAttemptAt = now
-        currentBlock = null
-      }
+        let currentBlock =
+          attempt.blocked_until === null
+            ? null
+            : Number(attempt.blocked_until)
 
-      failedAttempts += 1
+        if (
+          (currentBlock !== null && currentBlock <= now) ||
+          (currentBlock === null && firstAttemptAt <= windowStart)
+        ) {
+          failedAttempts = 0
+          firstAttemptAt = now
+          currentBlock = null
+        }
 
-      const newBlock =
-        failedAttempts >= MAX_ATTEMPTS
-          ? blockedUntil
-          : currentBlock
+        failedAttempts += 1
 
-      await connection.execute(
-        `UPDATE login_attempts
-         SET failed_attempts = ?,
-             first_attempt_at = ?,
-             blocked_until = ?
-         WHERE ip_address = ?`,
-        [failedAttempts, firstAttemptAt, newBlock, ip],
-      )
+        const newBlock =
+          failedAttempts >= MAX_ATTEMPTS
+            ? blockedUntil
+            : currentBlock
 
-      await connection.execute(
-        `DELETE FROM login_attempt_reservations
-         WHERE reservation_id = ?`,
-        [reservationId],
-      )
-    },
-  )
+        await connection.execute(
+          `UPDATE login_attempts
+           SET failed_attempts = ?,
+               first_attempt_at = ?,
+               blocked_until = ?
+           WHERE ip_address = ?`,
+          [failedAttempts, firstAttemptAt, newBlock, ip],
+        )
+
+        await connection.execute(
+          `DELETE FROM login_attempt_reservations
+           WHERE reservation_id = ?`,
+          [reservationId],
+        )
+      },
+    )
+  } catch (error) {
+    throw error
+  }
 }

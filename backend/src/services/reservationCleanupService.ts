@@ -5,13 +5,13 @@ const CLEANUP_INTERVAL = 1000
 const CLEANUP_BATCH_SIZE = 10
 const MAX_PENDING_TASKS = 500
 const RETRY_INTERVAL = 1000
+const CLEANUP_WAIT_TIMEOUT = 5000
 
 type CleanupAction = 'delete' | 'mark'
 
 type CleanupTask = {
   reservationId: string
   action: CleanupAction
-  expiresAt: number
   nextAttemptAt: number
 }
 
@@ -22,7 +22,6 @@ let cleanupRunning = false
 export const scheduleReservationCleanup = (
   reservationId: string,
   action: CleanupAction,
-  expiresAt: number,
 ): boolean => {
   const existingTask = pendingTasks.get(reservationId)
 
@@ -41,11 +40,55 @@ export const scheduleReservationCleanup = (
   pendingTasks.set(reservationId, {
     reservationId,
     action,
-    expiresAt,
     nextAttemptAt: Date.now(),
   })
 
   return true
+}
+
+export const markReservationForCleanup = async (
+  reservationId: string,
+): Promise<boolean> => {
+  let timeoutId: ReturnType<typeof setTimeout> | undefined
+
+  try {
+    const updatePromise = cleanupDb.execute(
+      `UPDATE login_attempt_reservations
+       SET cleanup_requested = 1
+       WHERE reservation_id = ?`,
+      [reservationId],
+    )
+
+    const timeoutPromise = new Promise<never>((_, reject) => {
+      timeoutId = setTimeout(
+        () => reject(new Error('Reservation cleanup timed out')),
+        CLEANUP_WAIT_TIMEOUT,
+      )
+    })
+
+    await Promise.race([updatePromise, timeoutPromise])
+
+    return scheduleReservationCleanup(reservationId, 'delete')
+  } catch (error) {
+    console.error('Failed to mark reservation for cleanup:', error)
+
+    const scheduled = scheduleReservationCleanup(
+      reservationId,
+      'mark',
+    )
+
+    if (!scheduled) {
+      console.error(
+        'Reservation cleanup queue is full; expiry cleanup will remove it.',
+      )
+    }
+
+    return false
+  } finally {
+    if (timeoutId) {
+      clearTimeout(timeoutId)
+    }
+  }
 }
 
 const processReservationCleanup = async (): Promise<void> => {
@@ -61,11 +104,6 @@ const processReservationCleanup = async (): Promise<void> => {
       .slice(0, CLEANUP_BATCH_SIZE)
 
     for (const task of tasks) {
-      if (Date.now() >= task.expiresAt) {
-        pendingTasks.delete(task.reservationId)
-        continue
-      }
-
       try {
         if (task.action === 'delete') {
           await cleanupDb.execute(
@@ -112,9 +150,8 @@ const processReservationCleanup = async (): Promise<void> => {
     try {
       const [expiredResult] = await cleanupDb.execute<ResultSetHeader>(
         `DELETE FROM login_attempt_reservations
-         WHERE expires_at <= ?
+         WHERE expires_at <= CAST(UNIX_TIMESTAMP(NOW(3)) * 1000 AS UNSIGNED)
          LIMIT ${CLEANUP_BATCH_SIZE}`,
-        [Date.now()],
       )
 
       if (expiredResult.affectedRows > 0) {

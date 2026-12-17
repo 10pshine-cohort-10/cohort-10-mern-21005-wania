@@ -10,31 +10,32 @@
 
 ### Updating an Existing Database
 
-If you already have an existing `notes_app` database, run the migration script to add the login reservation cleanup column and its index.
+If you already have an existing `notes_app` database, follow these steps to apply the latest database changes:
 
 1. Open MySQL Workbench and select the `notes_app` database.
 2. Open `database/migrations/001_add_cleanup_requested.sql`.
-3. Run the script once.
+3. Run the migration script once to add the reservation cleanup column and index.
+4. Open `database/schema.sql` and run it to create any missing tables, including the `notes` table.
 
-Do not run this migration again if the column and index already exist.
+**Note:** Do not run the migration again if the column and index already exist. The schema uses `CREATE TABLE IF NOT EXISTS`, so existing tables will not be recreated.
 
 ### Rolling Back to an Older Version
 
 The older version does not exclude reservations marked for cleanup. Before switching back to the older version:
 
 1. Stop sending traffic to the newer version.
-2. Allow the cleanup worker to process pending reservations.
-3. Check whether any marked reservations remain by running:
+2. Allow in-flight login requests to finish and give the cleanup worker time to process pending reservations.
+3. Check whether any unexpired reservations remain by running:
 
    ```sql
-   SELECT COUNT(*) AS pending_cleanup
+   SELECT COUNT(*) AS active_reservations
    FROM login_attempt_reservations
-   WHERE cleanup_requested = 1;
+   WHERE expires_at > UNIX_TIMESTAMP(NOW(3)) * 1000;
    ```
 
 4. Switch back to the older version only when the count reaches `0`.
 
-This prevents the older version from counting reservations that have already been marked for cleanup.
+This prevents the older version from counting reservations that are still active or have not yet expired.
 
 ## Environment Configuration
 

@@ -13,8 +13,18 @@ app.use(express.json())
 app.use('/api/auth', authRoutes)
 app.use('/api/notes', notesRoutes)
 
-app.get('/api/health', (req, res) => {
-  res.json({ message: 'Backend is running' })
+app.get('/api/health', async (_req, res) => {
+  try {
+    await db.execute('SELECT 1 FROM notes LIMIT 1')
+
+    return res.status(200).json({
+      message: 'Backend is running',
+    })
+  } catch {
+    return res.status(503).json({
+      message: 'Database or notes table is not ready',
+    })
+  }
 })
 
 db.getConnection()
