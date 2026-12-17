@@ -21,21 +21,21 @@ If you already have an existing `notes_app` database, follow these steps to appl
 
 ### Rolling Back to an Older Version
 
-The older version does not exclude reservations marked for cleanup. Before switching back to the older version:
+The older version counts all remaining reservations, including those marked for cleanup. Before switching back to the older version:
 
-1. Stop sending traffic to the newer version.
-2. Allow in-flight login requests to finish and give the cleanup worker time to process pending reservations.
-3. Check whether any unexpired reservations remain by running:
+1. Stop sending new traffic to the newer version.
+2. Allow in-flight login requests to finish.
+3. Give the cleanup worker time to process pending reservations.
+4. Check whether any reservations remain by running:
 
    ```sql
-   SELECT COUNT(*) AS active_reservations
-   FROM login_attempt_reservations
-   WHERE expires_at > UNIX_TIMESTAMP(NOW(3)) * 1000;
+   SELECT COUNT(*) AS remaining_reservations
+   FROM login_attempt_reservations;
    ```
 
-4. Switch back to the older version only when the count reaches `0`.
+5. Switch back to the older version only when the count reaches `0`.
 
-This prevents the older version from counting reservations that are still active or have not yet expired.
+This prevents the older version from counting reservations left behind by the newer version and temporarily blocking login attempts.
 
 ## Environment Configuration
 

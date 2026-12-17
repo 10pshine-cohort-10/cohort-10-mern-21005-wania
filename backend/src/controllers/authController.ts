@@ -128,7 +128,7 @@ export const login = async (
     })
   }
 
-  let result
+  let result: Awaited<ReturnType<typeof loginUser>>
 
   try {
     result = await loginUser({

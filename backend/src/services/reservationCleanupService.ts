@@ -79,7 +79,7 @@ export const markReservationForCleanup = async (
 
     if (!scheduled) {
       console.error(
-        'Reservation cleanup queue is full; expiry cleanup will remove it.',
+        'Reservation cleanup queue is full; per-IP expiry cleanup will handle it.',
       )
     }
 
@@ -145,22 +145,6 @@ const processReservationCleanup = async (): Promise<void> => {
       }
     } catch (error) {
       console.error('Marked reservation cleanup error:', error)
-    }
-
-    try {
-      const [expiredResult] = await cleanupDb.execute<ResultSetHeader>(
-        `DELETE FROM login_attempt_reservations
-         WHERE expires_at <= CAST(UNIX_TIMESTAMP(NOW(3)) * 1000 AS UNSIGNED)
-         LIMIT ${CLEANUP_BATCH_SIZE}`,
-      )
-
-      if (expiredResult.affectedRows > 0) {
-        console.log(
-          `Expired ${expiredResult.affectedRows} login reservation(s).`,
-        )
-      }
-    } catch (error) {
-      console.error('Expired reservation cleanup error:', error)
     }
   } finally {
     cleanupRunning = false

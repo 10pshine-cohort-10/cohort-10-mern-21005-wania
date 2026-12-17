@@ -15,10 +15,6 @@ type ReservationCountRow = RowDataPacket & {
   active_count: number
 }
 
-type DatabaseTimeRow = RowDataPacket & {
-  database_now_ms: number
-}
-
 type LoginCheckResult = {
   blocked: boolean
   reservationId?: string
@@ -45,16 +41,6 @@ const isRetryableError = (error: unknown): boolean => {
     (error.code === 'ER_LOCK_DEADLOCK' ||
       error.code === 'ER_LOCK_WAIT_TIMEOUT')
   )
-}
-
-const getDatabaseTime = async (
-  connection: PoolConnection,
-): Promise<number> => {
-  const [rows] = await connection.execute<DatabaseTimeRow[]>(
-    `SELECT CAST(UNIX_TIMESTAMP(NOW(3)) * 1000 AS UNSIGNED) AS database_now_ms`,
-  )
-
-  return Number(rows[0].database_now_ms)
 }
 
 const withTransaction = async <T>(
@@ -113,13 +99,13 @@ export const checkLoginAttempts = async (
     const result = await withTransaction<LoginCheckResult>(
       db,
       async (connection) => {
-        const now = await getDatabaseTime(connection)
+        const initializationTime = Date.now()
 
         await connection.execute(
           `INSERT IGNORE INTO login_attempts
            (ip_address, failed_attempts, first_attempt_at, blocked_until)
            VALUES (?, 0, ?, NULL)`,
-          [ip, now],
+          [ip, initializationTime],
         )
 
         const [rows] = await connection.execute<LoginAttemptRow[]>(
@@ -130,6 +116,7 @@ export const checkLoginAttempts = async (
           [ip],
         )
 
+        const now = Date.now()
         const attempt = rows[0]
         let failedAttempts = Number(attempt.failed_attempts)
 
@@ -234,13 +221,13 @@ export const recordFailedLogin = async (
     await withTransaction(
       failureDb,
       async (connection) => {
-        const now = await getDatabaseTime(connection)
+        const initializationTime = Date.now()
 
         await connection.execute(
           `INSERT IGNORE INTO login_attempts
            (ip_address, failed_attempts, first_attempt_at, blocked_until)
            VALUES (?, 0, ?, NULL)`,
-          [ip, now],
+          [ip, initializationTime],
         )
 
         const [rows] = await connection.execute<LoginAttemptRow[]>(
@@ -251,6 +238,7 @@ export const recordFailedLogin = async (
           [ip],
         )
 
+        const now = Date.now()
         const windowStart = now - ATTEMPT_WINDOW
         const blockedUntil = now + BLOCK_DURATION
         const attempt = rows[0]
