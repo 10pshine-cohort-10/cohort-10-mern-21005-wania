@@ -12,12 +12,15 @@
 
 If you already have an existing `notes_app` database, follow these steps to apply the latest database changes:
 
-1. Open MySQL Workbench and select the `notes_app` database.
-2. Open `database/migrations/001_add_cleanup_requested.sql`.
-3. Run the migration script once to add the reservation cleanup column and index.
-4. Open `database/migrations/002_add_reservation_time_source.sql`.
-5. Run the migration script once to add the reservation time-source column.
-6. Open `database/schema.sql` and run it to create any missing tables, including the `notes` table.
+1. **Stop all running instances of the older backend version before starting the upgrade.**
+2. Ensure that no older-version instance can receive login requests.
+3. Do not run the older and newer backend versions together during the upgrade. Mixed-version operation is not supported because the older version may delete reservations created by the newer version before they expire.
+4. Open MySQL Workbench and select the `notes_app` database.
+5. Open `database/migrations/001_add_cleanup_requested.sql`.
+6. Run the migration script once to add the reservation cleanup column and index.
+7. Open `database/migrations/002_add_reservation_time_source.sql`.
+8. Run the migration script once to add the reservation time-source column.
+9. Open `database/schema.sql` and run it to create any missing tables, including the `notes` table.
 
 **Note:** Do not run a migration again if its column and index already exist. The schema uses `CREATE TABLE IF NOT EXISTS`, so existing tables will not be recreated.
 
