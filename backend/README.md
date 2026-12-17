@@ -8,6 +8,34 @@
 4. Open the `database/schema.sql` file.
 5. Run the SQL script to create the required tables.
 
+### Updating an Existing Database
+
+If you already have an existing `notes_app` database, run the migration script to add the login reservation cleanup column and its index.
+
+1. Open MySQL Workbench and select the `notes_app` database.
+2. Open `database/migrations/001_add_cleanup_requested.sql`.
+3. Run the script once.
+
+Do not run this migration again if the column and index already exist.
+
+### Rolling Back to an Older Version
+
+The older version does not exclude reservations marked for cleanup. Before switching back to the older version:
+
+1. Stop sending traffic to the newer version.
+2. Allow the cleanup worker to process pending reservations.
+3. Check whether any marked reservations remain by running:
+
+   ```sql
+   SELECT COUNT(*) AS pending_cleanup
+   FROM login_attempt_reservations
+   WHERE cleanup_requested = 1;
+   ```
+
+4. Switch back to the older version only when the count reaches `0`.
+
+This prevents the older version from counting reservations that have already been marked for cleanup.
+
 ## Environment Configuration
 
 1. Create a `.env` file in the backend folder.

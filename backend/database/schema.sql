@@ -21,7 +21,7 @@ CREATE TABLE IF NOT EXISTS login_attempt_reservations (
   expires_at BIGINT NOT NULL,
   cleanup_requested TINYINT(1) NOT NULL DEFAULT 0,
   INDEX (ip_address),
-  INDEX (cleanup_requested)
+  INDEX idx_cleanup_requested (cleanup_requested)
 );
 
 CREATE TABLE IF NOT EXISTS notes (

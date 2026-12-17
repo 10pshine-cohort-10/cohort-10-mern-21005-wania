@@ -24,11 +24,24 @@ type LoginRequest = {
 
 const releaseReservationSafely = async (
   reservationId: string,
+  expiresAt: number,
 ): Promise<void> => {
   try {
-    await releaseLoginReservation(reservationId)
+    const scheduled = releaseLoginReservation(
+      reservationId,
+      expiresAt,
+    )
+
+    if (!scheduled) {
+      console.error(
+        'Login reservation cleanup queue is full; expiry cleanup will remove it.',
+      )
+    }
   } catch (error) {
-    console.error('Failed to release login reservation:', error)
+    console.error(
+      'Failed to schedule login reservation release:',
+      error,
+    )
   }
 }
 
@@ -89,15 +102,16 @@ export const login = async (
 ) => {
   const reservationId = res.locals.loginReservationId
   const ip = res.locals.loginAttemptIp
+  const expiresAt = res.locals.loginReservationExpiresAt
 
-  if (!reservationId || !ip) {
+  if (!reservationId || !ip || !expiresAt) {
     return res.status(500).json({
       message: 'Unable to process login. Please try again.',
     })
   }
 
   if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body)) {
-    await releaseReservationSafely(reservationId)
+    await releaseReservationSafely(reservationId, expiresAt)
 
     return res.status(400).json({
       message: 'Invalid request body',
@@ -112,7 +126,7 @@ export const login = async (
     !email.trim() ||
     !password
   ) {
-    await releaseReservationSafely(reservationId)
+    await releaseReservationSafely(reservationId, expiresAt)
 
     return res.status(400).json({
       message: 'Email and password are required',
@@ -133,7 +147,8 @@ export const login = async (
           await recordFailedLogin(ip, reservationId)
         } catch (recordError) {
           console.error('Failed to record login attempt:', recordError)
-          await releaseReservationSafely(reservationId)
+
+          await releaseReservationSafely(reservationId, expiresAt)
 
           return res.status(500).json({
             message: 'Unable to process login. Please try again.',
@@ -145,7 +160,7 @@ export const login = async (
         })
       }
 
-      await releaseReservationSafely(reservationId)
+      await releaseReservationSafely(reservationId, expiresAt)
 
       return res.status(400).json({
         message: error.message,
@@ -153,7 +168,8 @@ export const login = async (
     }
 
     console.error('Login error:', error)
-    await releaseReservationSafely(reservationId)
+
+    await releaseReservationSafely(reservationId, expiresAt)
 
     return res.status(500).json({
       message: 'Unable to process login. Please try again.',
@@ -161,13 +177,21 @@ export const login = async (
   }
 
   try {
-    await requestLoginReservationCleanup(reservationId)
-  } catch (error) {
-    console.error('Failed to request reservation cleanup:', error)
+    const cleanupScheduled = requestLoginReservationCleanup(
+      reservationId,
+      expiresAt,
+    )
 
-    return res.status(500).json({
-      message: 'Unable to complete login. Please try again.',
-    })
+    if (!cleanupScheduled) {
+      console.error(
+        'Login reservation cleanup queue is full; expiry cleanup will remove it.',
+      )
+    }
+  } catch (error) {
+    console.error(
+      'Failed to schedule successful login reservation cleanup:',
+      error,
+    )
   }
 
   return res.status(200).json({
