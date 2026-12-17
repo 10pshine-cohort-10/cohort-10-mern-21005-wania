@@ -151,9 +151,11 @@ const processReservationCleanup = async (): Promise<void> => {
       const [expiryResult] = await cleanupDb.execute<ResultSetHeader>(
         `DELETE FROM login_attempt_reservations
          WHERE cleanup_requested = 0
-           AND expires_at <= ?
+           AND expires_at <= CAST(
+             UNIX_TIMESTAMP(CURRENT_TIMESTAMP(3)) * 1000
+             AS UNSIGNED
+           )
          LIMIT ${CLEANUP_BATCH_SIZE}`,
-        [Date.now()],
       )
 
       if (expiryResult.affectedRows > 0) {

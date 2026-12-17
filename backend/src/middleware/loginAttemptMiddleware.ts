@@ -15,6 +15,10 @@ type ReservationCountRow = RowDataPacket & {
   active_count: number
 }
 
+type DatabaseTimeRow = RowDataPacket & {
+  db_now_ms: number | string
+}
+
 type LoginCheckResult = {
   blocked: boolean
   reservationId?: string
@@ -145,10 +149,20 @@ export const checkLoginAttempts = async (
           return { blocked: true }
         }
 
+        const [timeRows] =
+          await connection.execute<DatabaseTimeRow[]>(
+            `SELECT CAST(
+               UNIX_TIMESTAMP(CURRENT_TIMESTAMP(3)) * 1000
+               AS UNSIGNED
+             ) AS db_now_ms`,
+          )
+
+        const reservationNow = Number(timeRows[0].db_now_ms)
+
         await connection.execute(
           `DELETE FROM login_attempt_reservations
            WHERE ip_address = ? AND expires_at <= ?`,
-          [ip, now],
+          [ip, reservationNow],
         )
 
         const [countRows] =
@@ -158,7 +172,7 @@ export const checkLoginAttempts = async (
              WHERE ip_address = ?
              AND cleanup_requested = 0
              AND expires_at > ?`,
-            [ip, now],
+            [ip, reservationNow],
           )
 
         const activeCount = Number(countRows[0].active_count)
@@ -168,7 +182,8 @@ export const checkLoginAttempts = async (
         }
 
         const reservationId = randomUUID()
-        const reservationExpiresAt = now + RESERVATION_DURATION
+        const reservationExpiresAt =
+          reservationNow + RESERVATION_DURATION
 
         await connection.execute(
           `INSERT INTO login_attempt_reservations
