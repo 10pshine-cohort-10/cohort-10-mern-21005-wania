@@ -146,6 +146,24 @@ const processReservationCleanup = async (): Promise<void> => {
     } catch (error) {
       console.error('Marked reservation cleanup error:', error)
     }
+
+    try {
+      const [expiryResult] = await cleanupDb.execute<ResultSetHeader>(
+        `DELETE FROM login_attempt_reservations
+         WHERE cleanup_requested = 0
+           AND expires_at <= ?
+         LIMIT ${CLEANUP_BATCH_SIZE}`,
+        [Date.now()],
+      )
+
+      if (expiryResult.affectedRows > 0) {
+        console.log(
+          `Cleaned up ${expiryResult.affectedRows} expired login reservation(s).`,
+        )
+      }
+    } catch (error) {
+      console.error('Expired reservation cleanup error:', error)
+    }
   } finally {
     cleanupRunning = false
   }

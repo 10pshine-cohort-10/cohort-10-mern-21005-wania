@@ -33,6 +33,7 @@ CREATE TABLE IF NOT EXISTS notes (
   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
+  INDEX idx_notes_user_updated_id (user_id, updated_at, id),
   CONSTRAINT fk_notes_user
     FOREIGN KEY (user_id) REFERENCES users(id)
     ON DELETE CASCADE
