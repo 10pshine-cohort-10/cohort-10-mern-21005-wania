@@ -199,6 +199,7 @@ For Notes API requests:
 | 400 Bad Request | Invalid note data, pagination values, or storage limit exceeded |
 | 401 Unauthorized | Missing or invalid authentication token |
 | 404 Not Found | Note not found |
+| 429 Too Many Requests | Too many failed login attempts. Try again later. |
 | 500 Internal Server Error | Server error |
 
 ## Running Commands

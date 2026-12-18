@@ -271,6 +271,17 @@ export const recordFailedLogin = async (
     }
 
     const now = Date.now()
+
+    if (Number(reservation.expires_at) <= now) {
+      await connection.execute(
+        `DELETE FROM login_attempt_reservations
+         WHERE reservation_id = ? AND ip_address = ?`,
+        [reservationId, ip],
+      )
+
+      return
+    }
+
     const attempt = rows[0]
     let firstAttemptAt = Number(attempt.first_attempt_at)
     const reservationWindow = Number(reservation.window_start)

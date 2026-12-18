@@ -7,7 +7,6 @@ const databaseConfig = {
   password: process.env.DB_PASSWORD,
   database: process.env.DB_NAME,
   waitForConnections: true,
-  queueLimit: 100,
 }
 
 const db = mysql.createPool({
