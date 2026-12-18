@@ -164,6 +164,7 @@ export const login = async (
           await recordFailedLogin(ip, reservationId)
         } catch (recordError) {
           console.error('Failed to record login attempt:', recordError)
+          await releaseReservationSafely(reservationId)
 
           return res.status(500).json({
             message: 'Unable to process login. Please try again.',

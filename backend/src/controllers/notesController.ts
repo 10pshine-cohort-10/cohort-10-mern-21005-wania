@@ -29,6 +29,7 @@ type TransactionResponse = {
 const MAX_NOTE_SIZE = 100 * 1024
 const MAX_USER_STORAGE = 5 * 1024 * 1024
 const MAX_USER_NOTES = 1000
+const MAX_NOTE_ID = 2147483647
 
 const activeNoteWrites = new Set<number>()
 
@@ -110,9 +111,23 @@ const getUserId = (req: Request, res: Response) => {
 }
 
 const getNoteId = (req: Request, res: Response) => {
-  const noteId = Number(req.params.id)
+  const rawNoteId = req.params.id
 
-  if (!Number.isInteger(noteId) || noteId <= 0) {
+  if (
+    typeof rawNoteId !== 'string' ||
+    !/^\d+$/.test(rawNoteId)
+  ) {
+    res.status(400).json({ message: 'Invalid note ID.' })
+    return null
+  }
+
+  const noteId = Number(rawNoteId)
+
+  if (
+    !Number.isSafeInteger(noteId) ||
+    noteId <= 0 ||
+    noteId > MAX_NOTE_ID
+  ) {
     res.status(400).json({ message: 'Invalid note ID.' })
     return null
   }
@@ -209,7 +224,7 @@ export const getNotes = async (req: Request, res: Response) => {
 
   try {
     const [notes] = await notesDb.execute<Note[]>(
-      'SELECT * FROM notes WHERE user_id = ? ORDER BY updated_at DESC LIMIT ? OFFSET ?',
+      'SELECT * FROM notes WHERE user_id = ? ORDER BY updated_at DESC, id DESC LIMIT ? OFFSET ?',
       [userId, limit + 1, offset],
     )
 
@@ -260,10 +275,12 @@ export const createNote = async (
 
   const { title, content } = req.body ?? {}
 
+  const trimmedTitle = typeof title === 'string' ? title.trim() : ''
+
   if (
     typeof title !== 'string' ||
-    !title.trim() ||
-    title.length > 255 ||
+    !trimmedTitle ||
+    [...trimmedTitle].length > 255 ||
     (content !== undefined &&
       (typeof content !== 'string' ||
         Buffer.byteLength(content, 'utf8') > MAX_NOTE_SIZE))
@@ -314,7 +331,7 @@ export const createNote = async (
 
           const [insertResult] = await connection.execute<ResultSetHeader>(
             'INSERT INTO notes (user_id, title, content) VALUES (?, ?, ?)',
-            [userId, title.trim(), noteContent],
+            [userId, trimmedTitle, noteContent],
           )
 
           return {
@@ -350,10 +367,12 @@ export const updateNote = async (
 
   const { title, content } = req.body ?? {}
 
+  const trimmedTitle = typeof title === 'string' ? title.trim() : ''
+
   if (
     typeof title !== 'string' ||
-    !title.trim() ||
-    title.length > 255 ||
+    !trimmedTitle ||
+    [...trimmedTitle].length > 255 ||
     typeof content !== 'string' ||
     Buffer.byteLength(content, 'utf8') > MAX_NOTE_SIZE
   ) {
@@ -416,7 +435,7 @@ export const updateNote = async (
 
           const [updateResult] = await connection.execute<ResultSetHeader>(
             'UPDATE notes SET title = ?, content = ? WHERE id = ? AND user_id = ?',
-            [title.trim(), content, noteId, userId],
+            [trimmedTitle, content, noteId, userId],
           )
 
           if (updateResult.affectedRows === 0) {
