@@ -14,6 +14,12 @@ type ReservationCountRow = RowDataPacket & {
   active_count: number
 }
 
+type LoginReservationRow = RowDataPacket & {
+  ip_address: string
+  window_start: number
+  expires_at: number
+}
+
 type LoginCheckResult = {
   blocked: boolean
   reservationId?: string
@@ -30,13 +36,16 @@ const BLOCK_DURATION = 15 * 60 * 1000
 const RESERVATION_DURATION = 5 * 60 * 1000
 const MAX_TRANSACTION_RETRIES = 3
 
-const isRetryableError = (error: unknown) => {
+const isRetryableError = (error: unknown): boolean => {
   return (
     typeof error === 'object' &&
     error !== null &&
     'code' in error &&
-    (error.code === 'ER_LOCK_DEADLOCK' ||
-      error.code === 'ER_LOCK_WAIT_TIMEOUT')
+    typeof error.code === 'string' &&
+    (
+      error.code === 'ER_LOCK_DEADLOCK' ||
+      error.code === 'ER_LOCK_WAIT_TIMEOUT'
+    )
   )
 }
 
@@ -45,6 +54,7 @@ const withTransaction = async <T>(
 ): Promise<T> => {
   for (let attempt = 1; attempt <= MAX_TRANSACTION_RETRIES; attempt++) {
     let connection: PoolConnection | undefined
+    let connectionDestroyed = false
     let shouldRetry = false
 
     try {
@@ -57,24 +67,37 @@ const withTransaction = async <T>(
 
       return result
     } catch (error) {
+      let rollbackSucceeded = true
+
       if (connection) {
         try {
           await connection.rollback()
         } catch {
+          rollbackSucceeded = false
+          connectionDestroyed = true
+          connection.destroy()
         }
       }
 
-      if (!isRetryableError(error) || attempt === MAX_TRANSACTION_RETRIES) {
+      if (
+        rollbackSucceeded &&
+        isRetryableError(error) &&
+        attempt < MAX_TRANSACTION_RETRIES
+      ) {
+        shouldRetry = true
+      } else {
         throw error
       }
-
-      shouldRetry = true
     } finally {
-      connection?.release()
+      if (connection && !connectionDestroyed) {
+        connection.release()
+      }
     }
 
     if (shouldRetry) {
-      await new Promise((resolve) => setTimeout(resolve, attempt * 100))
+      await new Promise((resolve) =>
+        setTimeout(resolve, attempt * 100),
+      )
     }
   }
 
@@ -109,8 +132,8 @@ export const checkLoginAttempts = async (
         const now = Date.now()
         const attempt = rows[0]
         let failedAttempts = Number(attempt.failed_attempts)
+        let firstAttemptAt = Number(attempt.first_attempt_at)
 
-        const firstAttemptAt = Number(attempt.first_attempt_at)
         const blockedUntil = attempt.blocked_until === null
           ? null
           : Number(attempt.blocked_until)
@@ -120,7 +143,10 @@ export const checkLoginAttempts = async (
           (blockedUntil === null &&
             now - firstAttemptAt >= ATTEMPT_WINDOW)
         ) {
+          const previousFirstAttemptAt = firstAttemptAt
+
           failedAttempts = 0
+          firstAttemptAt = now
 
           await connection.execute(
             `UPDATE login_attempts
@@ -129,6 +155,16 @@ export const checkLoginAttempts = async (
                  blocked_until = NULL
              WHERE ip_address = ?`,
             [now, ip],
+          )
+
+          // Carry active reservations into the new window.
+          await connection.execute(
+            `UPDATE login_attempt_reservations
+             SET window_start = ?
+             WHERE ip_address = ?
+               AND window_start = ?
+               AND expires_at > ?`,
+            [now, ip, previousFirstAttemptAt, now],
           )
         } else if (blockedUntil !== null && now < blockedUntil) {
           return { blocked: true }
@@ -158,9 +194,14 @@ export const checkLoginAttempts = async (
 
         await connection.execute(
           `INSERT INTO login_attempt_reservations
-           (reservation_id, ip_address, expires_at)
-           VALUES (?, ?, ?)`,
-          [reservationId, ip, now + RESERVATION_DURATION],
+           (reservation_id, ip_address, window_start, expires_at)
+           VALUES (?, ?, ?, ?)`,
+          [
+            reservationId,
+            ip,
+            firstAttemptAt,
+            now + RESERVATION_DURATION,
+          ],
         )
 
         return {
@@ -214,32 +255,84 @@ export const recordFailedLogin = async (
       [ip],
     )
 
+    const [reservationRows] =
+      await connection.execute<LoginReservationRow[]>(
+        `SELECT ip_address, window_start, expires_at
+         FROM login_attempt_reservations
+         WHERE reservation_id = ?
+         FOR UPDATE`,
+        [reservationId],
+      )
+
+    const reservation = reservationRows[0]
+
+    if (!reservation || reservation.ip_address !== ip) {
+      return
+    }
+
     const now = Date.now()
-    const windowStart = now - ATTEMPT_WINDOW
-    const blockedUntil = now + BLOCK_DURATION
+
+    if (Number(reservation.expires_at) <= now) {
+      await connection.execute(
+        `DELETE FROM login_attempt_reservations
+         WHERE reservation_id = ? AND ip_address = ?`,
+        [reservationId, ip],
+      )
+
+      return
+    }
+
     const attempt = rows[0]
+    let firstAttemptAt = Number(attempt.first_attempt_at)
+    const reservationWindow = Number(reservation.window_start)
+
+    if (reservationWindow !== firstAttemptAt) {
+      await connection.execute(
+        `DELETE FROM login_attempt_reservations
+         WHERE reservation_id = ? AND ip_address = ?`,
+        [reservationId, ip],
+      )
+
+      return
+    }
 
     let failedAttempts = Number(attempt.failed_attempts)
-    let firstAttemptAt = Number(attempt.first_attempt_at)
 
-    let currentBlock = attempt.blocked_until === null
+    const currentBlock = attempt.blocked_until === null
       ? null
       : Number(attempt.blocked_until)
 
-    if (
-      (currentBlock !== null && currentBlock <= now) ||
-      (currentBlock === null && firstAttemptAt <= windowStart)
-    ) {
-      failedAttempts = 0
+    const windowExpired =
+      now - reservationWindow >= ATTEMPT_WINDOW
+
+    const blockExpired =
+      currentBlock !== null && now >= currentBlock
+
+    let newBlock: number | null
+
+    if (windowExpired && (currentBlock === null || blockExpired)) {
       firstAttemptAt = now
-      currentBlock = null
+      failedAttempts = 1
+      newBlock = null
+
+      // Carry other active reservations into the new window.
+      await connection.execute(
+        `UPDATE login_attempt_reservations
+         SET window_start = ?
+         WHERE ip_address = ?
+           AND window_start = ?
+           AND expires_at > ?`,
+        [now, ip, reservationWindow, now],
+      )
+    } else {
+      failedAttempts += 1
+
+      const activeBlock = blockExpired ? null : currentBlock
+
+      newBlock = failedAttempts >= MAX_ATTEMPTS
+        ? now + BLOCK_DURATION
+        : activeBlock
     }
-
-    failedAttempts += 1
-
-    const newBlock = failedAttempts >= MAX_ATTEMPTS
-      ? blockedUntil
-      : currentBlock
 
     await connection.execute(
       `UPDATE login_attempts
@@ -251,8 +344,9 @@ export const recordFailedLogin = async (
     )
 
     await connection.execute(
-      'DELETE FROM login_attempt_reservations WHERE reservation_id = ?',
-      [reservationId],
+      `DELETE FROM login_attempt_reservations
+       WHERE reservation_id = ? AND ip_address = ?`,
+      [reservationId, ip],
     )
   })
 }

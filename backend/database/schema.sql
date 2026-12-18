@@ -8,6 +8,19 @@ CREATE TABLE IF NOT EXISTS users (
   UNIQUE KEY email (email)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+CREATE TABLE IF NOT EXISTS notes (
+  id INT NOT NULL AUTO_INCREMENT,
+  user_id INT NOT NULL,
+  title VARCHAR(255) NOT NULL,
+  content LONGTEXT,
+  created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_notes_user_updated_id (user_id, updated_at, id),
+  CONSTRAINT fk_notes_user FOREIGN KEY (user_id)
+    REFERENCES users (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 CREATE TABLE IF NOT EXISTS login_attempts (
   ip_address VARCHAR(45) PRIMARY KEY,
   failed_attempts INT DEFAULT 0,
@@ -18,6 +31,7 @@ CREATE TABLE IF NOT EXISTS login_attempts (
 CREATE TABLE IF NOT EXISTS login_attempt_reservations (
   reservation_id CHAR(36) PRIMARY KEY,
   ip_address VARCHAR(45) NOT NULL,
+  window_start BIGINT NOT NULL DEFAULT 0,
   expires_at BIGINT NOT NULL,
   INDEX (ip_address)
 );
