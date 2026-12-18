@@ -143,6 +143,8 @@ export const checkLoginAttempts = async (
           (blockedUntil === null &&
             now - firstAttemptAt >= ATTEMPT_WINDOW)
         ) {
+          const previousFirstAttemptAt = firstAttemptAt
+
           failedAttempts = 0
           firstAttemptAt = now
 
@@ -153,6 +155,16 @@ export const checkLoginAttempts = async (
                  blocked_until = NULL
              WHERE ip_address = ?`,
             [now, ip],
+          )
+
+          // Carry active reservations into the new window.
+          await connection.execute(
+            `UPDATE login_attempt_reservations
+             SET window_start = ?
+             WHERE ip_address = ?
+               AND window_start = ?
+               AND expires_at > ?`,
+            [now, ip, previousFirstAttemptAt, now],
           )
         } else if (blockedUntil !== null && now < blockedUntil) {
           return { blocked: true }

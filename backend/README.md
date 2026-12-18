@@ -12,20 +12,34 @@
 
 ### Existing Database Upgrade
 
-If you already have an existing database, you must apply the new migration before starting the updated backend.
+If you already have an existing database, follow these steps before starting the updated backend.
 
 1. Open MySQL Workbench and connect to your server.
 2. Select the existing `notes_app` database.
-3. Check whether the `window_start` column already exists by running:
+3. Open `database/schema.sql` and run the SQL script.
+
+   This creates any missing tables, including the `notes` table. Existing tables and their data are not replaced. The script does not add missing columns to existing tables.
+
+4. Check whether the `window_start` column already exists:
 
    ```sql
    DESCRIBE login_attempt_reservations;
    ```
 
-4. If `window_start` does not exist, open `database/migrations/add_window_start.sql` and run the SQL script.
-5. If the column already exists, skip the migration.
+5. If `window_start` does not exist, open `database/migrations/add_window_start.sql` and run the SQL script.
+6. If the column already exists, skip the migration.
 
-**Note:** Do not run this migration more than once. It is only needed for existing databases that do not already have the `window_start` column.
+7. Verify that the required tables and column exist:
+
+   ```sql
+   SHOW TABLES;
+   DESCRIBE notes;
+   DESCRIBE login_attempt_reservations;
+   ```
+
+   Confirm that the `notes` table exists and that `login_attempt_reservations` contains the `window_start` column.
+
+**Note:** Do not run the `add_window_start.sql` migration more than once. It is only needed for existing databases that do not already have the column.
 
 ## Run Backend
 
@@ -49,6 +63,27 @@ If you already have an existing database, you must apply the new migration befor
    ```
 
 The backend runs at `http://localhost:5000`.
+
+## Deployment and Rollback
+
+The login attempt limiter stores shared data in the database. Do not run the old and updated backend versions against the same login limiter tables at the same time.
+
+When deploying an updated version:
+
+1. Stop sending new requests to the old backend.
+2. Allow its in-progress login requests to finish.
+3. Stop all old backend instances and ensure they can no longer write to the login limiter tables.
+4. Apply the required database migrations.
+5. Start the updated backend.
+
+When rolling back:
+
+1. Stop sending new requests to the updated backend.
+2. Allow its in-progress login requests to finish.
+3. Stop all updated backend instances and ensure they can no longer write to the login limiter tables.
+4. Start the previous backend version.
+
+Do not allow both versions to modify the login attempt data concurrently.
 
 ## API Endpoints
 
