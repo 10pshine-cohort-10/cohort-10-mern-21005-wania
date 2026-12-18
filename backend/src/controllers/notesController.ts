@@ -16,42 +16,64 @@ interface UserStorageRow extends RowDataPacket {
   totalSize: string | number
 }
 
-const MAX_NOTE_SIZE = 100 * 1024
-const MAX_USER_STORAGE = 5 * 1024 * 1024
-
 type NoteRequestBody = {
   title?: unknown
   content?: unknown
 }
 
-// Keeps writes from the same user in order before they request DB connections.
-const userWriteQueues = new Map<number, Promise<void>>()
+type TransactionResponse = {
+  status: number
+  body: Record<string, unknown>
+}
 
-const withUserWriteLock = async <T>(
-  userId: number,
-  operation: () => Promise<T>,
-): Promise<T> => {
-  const previous = userWriteQueues.get(userId) ?? Promise.resolve()
+const MAX_NOTE_SIZE = 100 * 1024
+const MAX_USER_STORAGE = 5 * 1024 * 1024
+const MAX_USER_NOTES = 1000
 
-  let release!: () => void
-
-  const current = new Promise<void>((resolve) => {
-    release = resolve
-  })
-
-  const queueEntry = previous.then(() => current)
-
-  userWriteQueues.set(userId, queueEntry)
-
-  await previous
+const withTransaction = async (
+  operation: (connection: PoolConnection) => Promise<TransactionResponse>,
+): Promise<TransactionResponse> => {
+  const connection = await db.getConnection()
+  let transactionStarted = false
+  let connectionDestroyed = false
 
   try {
-    return await operation()
-  } finally {
-    release()
+    await connection.beginTransaction()
+    transactionStarted = true
 
-    if (userWriteQueues.get(userId) === queueEntry) {
-      userWriteQueues.delete(userId)
+    const result = await operation(connection)
+
+    if (result.status >= 400) {
+      try {
+        await connection.rollback()
+        transactionStarted = false
+      } catch {
+        connectionDestroyed = true
+        connection.destroy()
+      }
+
+      return result
+    }
+
+    await connection.commit()
+    transactionStarted = false
+
+    return result
+  } catch (error) {
+    if (transactionStarted && !connectionDestroyed) {
+      try {
+        await connection.rollback()
+        transactionStarted = false
+      } catch {
+        connectionDestroyed = true
+        connection.destroy()
+      }
+    }
+
+    throw error
+  } finally {
+    if (!connectionDestroyed) {
+      connection.release()
     }
   }
 }
@@ -88,29 +110,48 @@ const lockUser = async (
   return users.length > 0
 }
 
+const getUserNoteCount = async (
+  connection: PoolConnection,
+  userId: number,
+): Promise<number> => {
+  const [notes] = await connection.execute<RowDataPacket[]>(
+    'SELECT id FROM notes WHERE user_id = ? LIMIT ?',
+    [userId, MAX_USER_NOTES + 1],
+  )
+
+  return notes.length
+}
+
 const getUserStorage = async (
   connection: PoolConnection,
   userId: number,
   excludeNoteId?: number,
 ): Promise<number> => {
-  try {
-    const query = excludeNoteId === undefined
-      ? 'SELECT COALESCE(SUM(OCTET_LENGTH(content)), 0) AS totalSize FROM notes WHERE user_id = ?'
-      : 'SELECT COALESCE(SUM(OCTET_LENGTH(content)), 0) AS totalSize FROM notes WHERE user_id = ? AND id != ?'
+  const query = excludeNoteId === undefined
+    ? 'SELECT COALESCE(SUM(OCTET_LENGTH(content)), 0) AS totalSize FROM notes WHERE user_id = ?'
+    : 'SELECT COALESCE(SUM(OCTET_LENGTH(content)), 0) AS totalSize FROM notes WHERE user_id = ? AND id != ?'
 
-    const values = excludeNoteId === undefined
-      ? [userId]
-      : [userId, excludeNoteId]
+  const values = excludeNoteId === undefined
+    ? [userId]
+    : [userId, excludeNoteId]
 
-    const [rows] = await connection.execute<UserStorageRow[]>(
-      query,
-      values,
-    )
+  const [rows] = await connection.execute<UserStorageRow[]>(
+    query,
+    values,
+  )
 
-    return Number(rows[0].totalSize)
-  } catch (error) {
-    throw error
-  }
+  return Number(rows[0].totalSize)
+}
+
+const getWriteErrorResponse = (
+  res: Response,
+  action: 'create' | 'update',
+) => {
+  const message = action === 'create'
+    ? 'Failed to create note.'
+    : 'Failed to update note.'
+
+  return res.status(500).json({ message })
 }
 
 export const getNotes = async (req: Request, res: Response) => {
@@ -204,58 +245,63 @@ export const createNote = async (
     })
   }
 
-  const noteContent = content ?? ''
+  const noteContent = typeof content === 'string' ? content : ''
 
-  return withUserWriteLock(userId, async () => {
-    let connection: PoolConnection | undefined
+  try {
+    const result = await withTransaction(
+      async (connection): Promise<TransactionResponse> => {
+        const userExists = await lockUser(connection, userId)
 
-    try {
-      connection = await db.getConnection()
-      await connection.beginTransaction()
-
-      const userExists = await lockUser(connection, userId)
-
-      if (!userExists) {
-        await connection.rollback()
-        return res.status(401).json({ message: 'Please log in first.' })
-      }
-
-      const currentStorage = await getUserStorage(connection, userId)
-      const newStorage = currentStorage +
-        Buffer.byteLength(noteContent, 'utf8')
-
-      if (newStorage > MAX_USER_STORAGE) {
-        await connection.rollback()
-        return res.status(400).json({
-          message: 'Your 5 MB note storage limit has been reached.',
-        })
-      }
-
-      const [result] = await connection.execute<ResultSetHeader>(
-        'INSERT INTO notes (user_id, title, content) VALUES (?, ?, ?)',
-        [userId, title.trim(), noteContent],
-      )
-
-      await connection.commit()
-
-      return res.status(201).json({
-        message: 'Note created successfully.',
-        noteId: result.insertId,
-      })
-    } catch {
-      if (connection) {
-        try {
-          await connection.rollback()
-        } catch {
-          // Keep the original JSON error response if rollback fails.
+        if (!userExists) {
+          return {
+            status: 401,
+            body: { message: 'Please log in first.' },
+          }
         }
-      }
 
-      return res.status(500).json({ message: 'Failed to create note.' })
-    } finally {
-      connection?.release()
-    }
-  })
+        const noteCount = await getUserNoteCount(connection, userId)
+
+        if (noteCount >= MAX_USER_NOTES) {
+          return {
+            status: 400,
+            body: { message: 'Your 1,000-note limit has been reached.' },
+          }
+        }
+
+        const currentStorage = await getUserStorage(
+          connection,
+          userId,
+        )
+
+        const newStorage = currentStorage +
+          Buffer.byteLength(noteContent, 'utf8')
+
+        if (newStorage > MAX_USER_STORAGE) {
+          return {
+            status: 400,
+            body: { message: 'Your 5 MB note storage limit has been reached.' },
+          }
+        }
+
+        const [insertResult] = await connection.execute<ResultSetHeader>(
+          'INSERT INTO notes (user_id, title, content) VALUES (?, ?, ?)',
+          [userId, title.trim(), noteContent],
+        )
+
+        return {
+          status: 201,
+          body: {
+            message: 'Note created successfully.',
+            noteId: insertResult.insertId,
+          },
+        }
+      },
+    )
+
+    return res.status(result.status).json(result.body)
+  } catch {
+    return getWriteErrorResponse(res, 'create')
+  }
 }
 
 export const updateNote = async (
@@ -282,75 +328,80 @@ export const updateNote = async (
     })
   }
 
-  return withUserWriteLock(userId, async () => {
-    let connection: PoolConnection | undefined
+  try {
+    const result = await withTransaction(
+      async (connection): Promise<TransactionResponse> => {
+        const userExists = await lockUser(connection, userId)
 
-    try {
-      connection = await db.getConnection()
-      await connection.beginTransaction()
-
-      const userExists = await lockUser(connection, userId)
-
-      if (!userExists) {
-        await connection.rollback()
-        return res.status(401).json({ message: 'Please log in first.' })
-      }
-
-      const [existingNotes] = await connection.execute<Note[]>(
-        'SELECT id FROM notes WHERE id = ? AND user_id = ?',
-        [noteId, userId],
-      )
-
-      if (existingNotes.length === 0) {
-        await connection.rollback()
-        return res.status(404).json({ message: 'Note not found.' })
-      }
-
-      const currentStorage = await getUserStorage(
-        connection,
-        userId,
-        noteId,
-      )
-
-      const newStorage = currentStorage +
-        Buffer.byteLength(content, 'utf8')
-
-      if (newStorage > MAX_USER_STORAGE) {
-        await connection.rollback()
-        return res.status(400).json({
-          message: 'Your 5 MB note storage limit has been reached.',
-        })
-      }
-
-      const [result] = await connection.execute<ResultSetHeader>(
-        'UPDATE notes SET title = ?, content = ? WHERE id = ? AND user_id = ?',
-        [title.trim(), content, noteId, userId],
-      )
-
-      if (result.affectedRows === 0) {
-        await connection.rollback()
-        return res.status(404).json({ message: 'Note not found.' })
-      }
-
-      await connection.commit()
-
-      return res.status(200).json({
-        message: 'Note updated successfully.',
-      })
-    } catch {
-      if (connection) {
-        try {
-          await connection.rollback()
-        } catch {
-          // Keep the original JSON error response if rollback fails.
+        if (!userExists) {
+          return {
+            status: 401,
+            body: { message: 'Please log in first.' },
+          }
         }
-      }
 
-      return res.status(500).json({ message: 'Failed to update note.' })
-    } finally {
-      connection?.release()
-    }
-  })
+        const [existingNotes] = await connection.execute<Note[]>(
+          'SELECT id FROM notes WHERE id = ? AND user_id = ?',
+          [noteId, userId],
+        )
+
+        if (existingNotes.length === 0) {
+          return {
+            status: 404,
+            body: { message: 'Note not found.' },
+          }
+        }
+
+        const noteCount = await getUserNoteCount(connection, userId)
+
+        if (noteCount > MAX_USER_NOTES) {
+          return {
+            status: 400,
+            body: {
+              message: 'Your account exceeds the 1,000-note limit. Delete some notes before updating.',
+            },
+          }
+        }
+
+        const currentStorage = await getUserStorage(
+          connection,
+          userId,
+          noteId,
+        )
+
+        const newStorage = currentStorage +
+          Buffer.byteLength(content, 'utf8')
+
+        if (newStorage > MAX_USER_STORAGE) {
+          return {
+            status: 400,
+            body: { message: 'Your 5 MB note storage limit has been reached.' },
+          }
+        }
+
+        const [updateResult] = await connection.execute<ResultSetHeader>(
+          'UPDATE notes SET title = ?, content = ? WHERE id = ? AND user_id = ?',
+          [title.trim(), content, noteId, userId],
+        )
+
+        if (updateResult.affectedRows === 0) {
+          return {
+            status: 404,
+            body: { message: 'Note not found.' },
+          }
+        }
+
+        return {
+          status: 200,
+          body: { message: 'Note updated successfully.' },
+        }
+      },
+    )
+
+    return res.status(result.status).json(result.body)
+  } catch {
+    return getWriteErrorResponse(res, 'update')
+  }
 }
 
 export const deleteNote = async (req: Request, res: Response) => {

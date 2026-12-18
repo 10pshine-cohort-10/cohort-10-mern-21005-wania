@@ -21,7 +21,7 @@
 
 4. Generate a unique JWT secret containing at least 32 bytes. Keep the secret private and use the same secret across all backend instances.
 
-   **For existing deployments:** If your current JWT secret is shorter than 32 bytes, update it across all backend instances together. Stop old instances from issuing tokens before switching to the new secret. Users will need to log in again because tokens signed with the old secret will no longer be valid. If your existing secret already meets the 32-byte requirement, keep its exact value to preserve existing tokens.
+   **For existing deployments:** Check the JWT secret's UTF-8 byte length after trimming whitespace. If it contains fewer than 32 bytes after trimming, generate a new unique secret and update it across all backend instances together. Stop old instances from issuing tokens before switching to the new secret. Users will need to log in again because tokens signed with the old secret will no longer be valid. If the secret passes the 32-byte check, keep its exact original value, including any surrounding whitespace, to preserve existing tokens.
 
 5. Start the backend:
 
@@ -111,13 +111,19 @@ Example:
 
 `GET /api/notes?page=1&limit=20`
 
-- `page`: Page number (default: 1)
-- `limit`: Number of notes per page (default: 20, maximum: 50)
+- `page`: Page number (default: 1, minimum: 1).
+- `limit`: Number of notes per page (default: 20, minimum: 1, maximum: 50).
+
+The response includes a `pagination` object containing:
+
+- `page`: Current page number.
+- `limit`: Number of notes requested.
 - `hasMore`: Indicates whether more notes are available.
 
 ## Storage Limits
 
 - Each note can contain up to 100 KB of content.
+- Each user can create up to 1,000 notes.
 - Each user can store up to 5 MB of total note content.
 - Requests exceeding these limits are rejected.
 
@@ -136,7 +142,7 @@ For Notes API requests:
 |---|---|
 | 200 OK | Request completed successfully |
 | 201 Created | Note created successfully |
-| 400 Bad Request | Invalid note ID, note data, or storage limit exceeded |
+| 400 Bad Request | Invalid note data, pagination values, or storage limit exceeded |
 | 401 Unauthorized | Missing or invalid authentication token |
 | 404 Not Found | Note not found |
 | 500 Internal Server Error | Server error |
