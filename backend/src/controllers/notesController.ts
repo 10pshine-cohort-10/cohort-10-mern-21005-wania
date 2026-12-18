@@ -11,6 +11,14 @@ interface Note extends RowDataPacket {
   updated_at: Date
 }
 
+const MAX_NOTE_SIZE = 100 * 1024
+const MAX_USER_STORAGE = 5 * 1024 * 1024
+
+type NoteRequestBody = {
+  title?: unknown
+  content?: unknown
+}
+
 const getUserId = (req: Request, res: Response) => {
   if (!req.userId) {
     res.status(401).json({ message: 'Please log in first.' })
@@ -31,17 +39,64 @@ const getNoteId = (req: Request, res: Response) => {
   return noteId
 }
 
+const getUserStorage = async (
+  userId: number,
+  excludeNoteId?: number,
+): Promise<number> => {
+  const query = excludeNoteId
+    ? 'SELECT COALESCE(SUM(OCTET_LENGTH(content)), 0) AS totalSize FROM notes WHERE user_id = ? AND id != ?'
+    : 'SELECT COALESCE(SUM(OCTET_LENGTH(content)), 0) AS totalSize FROM notes WHERE user_id = ?'
+
+  const values = excludeNoteId
+    ? [userId, excludeNoteId]
+    : [userId]
+
+  const [rows] = await db.execute<RowDataPacket[]>(query, values)
+
+  return Number(rows[0].totalSize)
+}
+
 export const getNotes = async (req: Request, res: Response) => {
   const userId = getUserId(req, res)
   if (userId === null) return
 
+  const page = Number(req.query.page ?? 1)
+  const limit = Number(req.query.limit ?? 20)
+
+  if (
+    !Number.isSafeInteger(page) ||
+    page < 1 ||
+    !Number.isSafeInteger(limit) ||
+    limit < 1 ||
+    limit > 50
+  ) {
+    return res.status(400).json({
+      message: 'Invalid page or limit. Limit must be between 1 and 50.',
+    })
+  }
+
+  const offset = (page - 1) * limit
+
+  if (!Number.isSafeInteger(offset)) {
+    return res.status(400).json({ message: 'Invalid page number.' })
+  }
+
   try {
     const [notes] = await db.execute<Note[]>(
-      'SELECT * FROM notes WHERE user_id = ? ORDER BY updated_at DESC',
-      [userId],
+      'SELECT * FROM notes WHERE user_id = ? ORDER BY updated_at DESC LIMIT ? OFFSET ?',
+      [userId, limit + 1, offset],
     )
 
-    return res.status(200).json({ notes })
+    const hasMore = notes.length > limit
+
+    return res.status(200).json({
+      notes: notes.slice(0, limit),
+      pagination: {
+        page,
+        limit,
+        hasMore,
+      },
+    })
   } catch {
     return res.status(500).json({ message: 'Failed to fetch notes.' })
   }
@@ -70,7 +125,10 @@ export const getNoteById = async (req: Request, res: Response) => {
   }
 }
 
-export const createNote = async (req: Request, res: Response) => {
+export const createNote = async (
+  req: Request<Record<string, string>, unknown, NoteRequestBody>,
+  res: Response,
+) => {
   const userId = getUserId(req, res)
   if (userId === null) return
 
@@ -80,7 +138,9 @@ export const createNote = async (req: Request, res: Response) => {
     typeof title !== 'string' ||
     !title.trim() ||
     title.length > 255 ||
-    (content !== undefined && typeof content !== 'string')
+    (content !== undefined &&
+      (typeof content !== 'string' ||
+        Buffer.byteLength(content, 'utf8') > MAX_NOTE_SIZE))
   ) {
     return res.status(400).json({
       message: 'A valid title and content are required.',
@@ -88,9 +148,20 @@ export const createNote = async (req: Request, res: Response) => {
   }
 
   try {
+    const noteContent = content ?? ''
+    const currentStorage = await getUserStorage(userId)
+    const newStorage = currentStorage +
+      Buffer.byteLength(noteContent, 'utf8')
+
+    if (newStorage > MAX_USER_STORAGE) {
+      return res.status(400).json({
+        message: 'Your 5 MB note storage limit has been reached.',
+      })
+    }
+
     const [result] = await db.execute<ResultSetHeader>(
       'INSERT INTO notes (user_id, title, content) VALUES (?, ?, ?)',
-      [userId, title.trim(), content ?? ''],
+      [userId, title.trim(), noteContent],
     )
 
     return res.status(201).json({
@@ -102,7 +173,10 @@ export const createNote = async (req: Request, res: Response) => {
   }
 }
 
-export const updateNote = async (req: Request, res: Response) => {
+export const updateNote = async (
+  req: Request<Record<string, string>, unknown, NoteRequestBody>,
+  res: Response,
+) => {
   const userId = getUserId(req, res)
   if (userId === null) return
 
@@ -115,7 +189,8 @@ export const updateNote = async (req: Request, res: Response) => {
     typeof title !== 'string' ||
     !title.trim() ||
     title.length > 255 ||
-    typeof content !== 'string'
+    typeof content !== 'string' ||
+    Buffer.byteLength(content, 'utf8') > MAX_NOTE_SIZE
   ) {
     return res.status(400).json({
       message: 'A valid title and content are required.',
@@ -123,14 +198,29 @@ export const updateNote = async (req: Request, res: Response) => {
   }
 
   try {
-    const [result] = await db.execute<ResultSetHeader>(
+    const [existingNotes] = await db.execute<Note[]>(
+      'SELECT id FROM notes WHERE id = ? AND user_id = ?',
+      [noteId, userId],
+    )
+
+    if (existingNotes.length === 0) {
+      return res.status(404).json({ message: 'Note not found.' })
+    }
+
+    const currentStorage = await getUserStorage(userId, noteId)
+    const newStorage = currentStorage +
+      Buffer.byteLength(content, 'utf8')
+
+    if (newStorage > MAX_USER_STORAGE) {
+      return res.status(400).json({
+        message: 'Your 5 MB note storage limit has been reached.',
+      })
+    }
+
+    await db.execute<ResultSetHeader>(
       'UPDATE notes SET title = ?, content = ? WHERE id = ? AND user_id = ?',
       [title.trim(), content, noteId, userId],
     )
-
-    if (result.affectedRows === 0) {
-      return res.status(404).json({ message: 'Note not found.' })
-    }
 
     return res.status(200).json({
       message: 'Note updated successfully.',

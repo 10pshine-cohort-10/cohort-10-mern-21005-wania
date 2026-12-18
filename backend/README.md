@@ -18,7 +18,10 @@
    ```
 
 3. Create a `.env` file and add your database and JWT settings.
-4. Start the backend:
+
+4. Generate a unique JWT secret of at least 32 bytes.
+
+5. Start the backend:
 
    ```bash
    npm run dev
@@ -36,10 +39,15 @@ Checks whether the backend server is running.
 
 ### Authentication
 
-**Login**
+| Method | Endpoint | Description |
+|---|---|---|
+| POST | `/api/auth/signup` | Register a user |
+| POST | `/api/auth/login` | Log in a user |
+| POST | `/api/auth/logout` | Log out a user |
 
-- Method: POST
-- Endpoint: `/api/auth/login`
+**Login Request**
+
+POST `/api/auth/login`
 
 Request body:
 
@@ -58,7 +66,7 @@ All Notes API endpoints require a valid authentication token.
 
 | Method | Endpoint | Description |
 |---|---|---|
-| GET | `/api/notes` | Get all notes of the logged-in user |
+| GET | `/api/notes` | Get notes of the logged-in user |
 | GET | `/api/notes/:id` | Get a specific note |
 | POST | `/api/notes` | Create a new note |
 | PUT | `/api/notes/:id` | Update an existing note |
@@ -94,7 +102,25 @@ Request body:
 }
 ```
 
-### Using Authentication in Postman
+## Pagination
+
+The notes list supports pagination through query parameters.
+
+Example:
+
+`GET /api/notes?page=1&limit=20`
+
+- `page`: Page number (default: 1)
+- `limit`: Number of notes per page (default: 20, maximum: 50)
+- `hasMore`: Indicates whether more notes are available.
+
+## Storage Limits
+
+- Each note can contain up to 100 KB of content.
+- Each user can store up to 5 MB of total note content.
+- Requests exceeding these limits are rejected.
+
+## Using Authentication in Postman
 
 For Notes API requests:
 
@@ -103,13 +129,39 @@ For Notes API requests:
 3. Enter the token received after login.
 4. Send the request.
 
-### API Response Status Codes
+## API Response Status Codes
 
 | Status Code | Description |
 |---|---|
 | 200 OK | Request completed successfully |
 | 201 Created | Note created successfully |
-| 400 Bad Request | Invalid note ID or note data |
+| 400 Bad Request | Invalid note ID, note data, or storage limit exceeded |
 | 401 Unauthorized | Missing or invalid authentication token |
 | 404 Not Found | Note not found |
 | 500 Internal Server Error | Server error |
+
+## Running Commands
+
+Install dependencies:
+
+```bash
+npm install
+```
+
+Start development server:
+
+```bash
+npm run dev
+```
+
+Build the project:
+
+```bash
+npm run build
+```
+
+Start production server:
+
+```bash
+npm start
+```
