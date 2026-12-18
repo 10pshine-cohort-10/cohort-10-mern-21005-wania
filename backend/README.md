@@ -19,7 +19,9 @@
 
 3. Create a `.env` file and add your database and JWT settings.
 
-4. Generate a unique JWT secret of at least 32 bytes.
+4. Generate a unique JWT secret containing at least 32 bytes. Keep the secret private and use the same secret across all backend instances.
+
+   **For existing deployments:** If your current JWT secret is shorter than 32 bytes, update it across all backend instances together. Stop old instances from issuing tokens before switching to the new secret. Users will need to log in again because tokens signed with the old secret will no longer be valid. If your existing secret already meets the 32-byte requirement, keep its exact value to preserve existing tokens.
 
 5. Start the backend:
 

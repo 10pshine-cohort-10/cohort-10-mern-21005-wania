@@ -24,6 +24,38 @@ type NoteRequestBody = {
   content?: unknown
 }
 
+// Keeps writes from the same user in order before they request DB connections.
+const userWriteQueues = new Map<number, Promise<void>>()
+
+const withUserWriteLock = async <T>(
+  userId: number,
+  operation: () => Promise<T>,
+): Promise<T> => {
+  const previous = userWriteQueues.get(userId) ?? Promise.resolve()
+
+  let release!: () => void
+
+  const current = new Promise<void>((resolve) => {
+    release = resolve
+  })
+
+  const queueEntry = previous.then(() => current)
+
+  userWriteQueues.set(userId, queueEntry)
+
+  await previous
+
+  try {
+    return await operation()
+  } finally {
+    release()
+
+    if (userWriteQueues.get(userId) === queueEntry) {
+      userWriteQueues.delete(userId)
+    }
+  }
+}
+
 const getUserId = (req: Request, res: Response) => {
   if (!req.userId) {
     res.status(401).json({ message: 'Please log in first.' })
@@ -173,50 +205,57 @@ export const createNote = async (
   }
 
   const noteContent = content ?? ''
-  let connection: PoolConnection | undefined
 
-  try {
-    connection = await db.getConnection()
-    await connection.beginTransaction()
+  return withUserWriteLock(userId, async () => {
+    let connection: PoolConnection | undefined
 
-    const userExists = await lockUser(connection, userId)
+    try {
+      connection = await db.getConnection()
+      await connection.beginTransaction()
 
-    if (!userExists) {
-      await connection.rollback()
-      return res.status(401).json({ message: 'Please log in first.' })
-    }
+      const userExists = await lockUser(connection, userId)
 
-    const currentStorage = await getUserStorage(connection, userId)
-    const newStorage = currentStorage +
-      Buffer.byteLength(noteContent, 'utf8')
+      if (!userExists) {
+        await connection.rollback()
+        return res.status(401).json({ message: 'Please log in first.' })
+      }
 
-    if (newStorage > MAX_USER_STORAGE) {
-      await connection.rollback()
-      return res.status(400).json({
-        message: 'Your 5 MB note storage limit has been reached.',
+      const currentStorage = await getUserStorage(connection, userId)
+      const newStorage = currentStorage +
+        Buffer.byteLength(noteContent, 'utf8')
+
+      if (newStorage > MAX_USER_STORAGE) {
+        await connection.rollback()
+        return res.status(400).json({
+          message: 'Your 5 MB note storage limit has been reached.',
+        })
+      }
+
+      const [result] = await connection.execute<ResultSetHeader>(
+        'INSERT INTO notes (user_id, title, content) VALUES (?, ?, ?)',
+        [userId, title.trim(), noteContent],
+      )
+
+      await connection.commit()
+
+      return res.status(201).json({
+        message: 'Note created successfully.',
+        noteId: result.insertId,
       })
+    } catch {
+      if (connection) {
+        try {
+          await connection.rollback()
+        } catch {
+          // Keep the original JSON error response if rollback fails.
+        }
+      }
+
+      return res.status(500).json({ message: 'Failed to create note.' })
+    } finally {
+      connection?.release()
     }
-
-    const [result] = await connection.execute<ResultSetHeader>(
-      'INSERT INTO notes (user_id, title, content) VALUES (?, ?, ?)',
-      [userId, title.trim(), noteContent],
-    )
-
-    await connection.commit()
-
-    return res.status(201).json({
-      message: 'Note created successfully.',
-      noteId: result.insertId,
-    })
-  } catch {
-    if (connection) {
-      await connection.rollback()
-    }
-
-    return res.status(500).json({ message: 'Failed to create note.' })
-  } finally {
-    connection?.release()
-  }
+  })
 }
 
 export const updateNote = async (
@@ -243,69 +282,75 @@ export const updateNote = async (
     })
   }
 
-  let connection: PoolConnection | undefined
+  return withUserWriteLock(userId, async () => {
+    let connection: PoolConnection | undefined
 
-  try {
-    connection = await db.getConnection()
-    await connection.beginTransaction()
+    try {
+      connection = await db.getConnection()
+      await connection.beginTransaction()
 
-    const userExists = await lockUser(connection, userId)
+      const userExists = await lockUser(connection, userId)
 
-    if (!userExists) {
-      await connection.rollback()
-      return res.status(401).json({ message: 'Please log in first.' })
-    }
+      if (!userExists) {
+        await connection.rollback()
+        return res.status(401).json({ message: 'Please log in first.' })
+      }
 
-    const [existingNotes] = await connection.execute<Note[]>(
-      'SELECT id FROM notes WHERE id = ? AND user_id = ?',
-      [noteId, userId],
-    )
+      const [existingNotes] = await connection.execute<Note[]>(
+        'SELECT id FROM notes WHERE id = ? AND user_id = ?',
+        [noteId, userId],
+      )
 
-    if (existingNotes.length === 0) {
-      await connection.rollback()
-      return res.status(404).json({ message: 'Note not found.' })
-    }
+      if (existingNotes.length === 0) {
+        await connection.rollback()
+        return res.status(404).json({ message: 'Note not found.' })
+      }
 
-    const currentStorage = await getUserStorage(
-      connection,
-      userId,
-      noteId,
-    )
+      const currentStorage = await getUserStorage(
+        connection,
+        userId,
+        noteId,
+      )
 
-    const newStorage = currentStorage +
-      Buffer.byteLength(content, 'utf8')
+      const newStorage = currentStorage +
+        Buffer.byteLength(content, 'utf8')
 
-    if (newStorage > MAX_USER_STORAGE) {
-      await connection.rollback()
-      return res.status(400).json({
-        message: 'Your 5 MB note storage limit has been reached.',
+      if (newStorage > MAX_USER_STORAGE) {
+        await connection.rollback()
+        return res.status(400).json({
+          message: 'Your 5 MB note storage limit has been reached.',
+        })
+      }
+
+      const [result] = await connection.execute<ResultSetHeader>(
+        'UPDATE notes SET title = ?, content = ? WHERE id = ? AND user_id = ?',
+        [title.trim(), content, noteId, userId],
+      )
+
+      if (result.affectedRows === 0) {
+        await connection.rollback()
+        return res.status(404).json({ message: 'Note not found.' })
+      }
+
+      await connection.commit()
+
+      return res.status(200).json({
+        message: 'Note updated successfully.',
       })
+    } catch {
+      if (connection) {
+        try {
+          await connection.rollback()
+        } catch {
+          // Keep the original JSON error response if rollback fails.
+        }
+      }
+
+      return res.status(500).json({ message: 'Failed to update note.' })
+    } finally {
+      connection?.release()
     }
-
-    const [result] = await connection.execute<ResultSetHeader>(
-      'UPDATE notes SET title = ?, content = ? WHERE id = ? AND user_id = ?',
-      [title.trim(), content, noteId, userId],
-    )
-
-    if (result.affectedRows === 0) {
-      await connection.rollback()
-      return res.status(404).json({ message: 'Note not found.' })
-    }
-
-    await connection.commit()
-
-    return res.status(200).json({
-      message: 'Note updated successfully.',
-    })
-  } catch {
-    if (connection) {
-      await connection.rollback()
-    }
-
-    return res.status(500).json({ message: 'Failed to update note.' })
-  } finally {
-    connection?.release()
-  }
+  })
 }
 
 export const deleteNote = async (req: Request, res: Response) => {

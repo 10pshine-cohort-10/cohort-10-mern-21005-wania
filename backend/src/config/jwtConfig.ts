@@ -1,9 +1,10 @@
 const jwtSecret = process.env.JWT_SECRET
+const trimmedJwtSecret = jwtSecret?.trim()
 
 if (
   !jwtSecret ||
-  !jwtSecret.trim() ||
-  Buffer.byteLength(jwtSecret, 'utf8') < 32
+  !trimmedJwtSecret ||
+  Buffer.byteLength(trimmedJwtSecret, 'utf8') < 32
 ) {
   throw new Error(
     'JWT_SECRET must be set and contain at least 32 bytes.',
@@ -12,7 +13,7 @@ if (
 
 if (
   ['your_secret_key', 'secret', 'change_me', 'changeme'].includes(
-    jwtSecret.toLowerCase(),
+    trimmedJwtSecret.toLowerCase(),
   )
 ) {
   throw new Error('JWT_SECRET must not use a placeholder value.')

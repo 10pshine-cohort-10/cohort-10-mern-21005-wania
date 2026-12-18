@@ -1,4 +1,4 @@
-import { Router } from 'express'
+import { Router, json } from 'express'
 import {
   getNotes,
   getNoteById,
@@ -11,6 +11,7 @@ import { authenticateToken } from '../middleware/authMiddleware'
 const router = Router()
 
 router.use(authenticateToken)
+router.use(json({ limit: '700kb' }))
 
 router.get('/', getNotes)
 router.get('/:id', getNoteById)
