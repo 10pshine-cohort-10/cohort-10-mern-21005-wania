@@ -260,20 +260,10 @@ export const recordFailedLogin = async (
 
     const now = Date.now()
     const attempt = rows[0]
-    const firstAttemptAt = Number(attempt.first_attempt_at)
+    let firstAttemptAt = Number(attempt.first_attempt_at)
     const reservationWindow = Number(reservation.window_start)
 
     if (reservationWindow !== firstAttemptAt) {
-      await connection.execute(
-        `DELETE FROM login_attempt_reservations
-         WHERE reservation_id = ? AND ip_address = ?`,
-        [reservationId, ip],
-      )
-
-      return
-    }
-
-    if (now - reservationWindow >= ATTEMPT_WINDOW) {
       await connection.execute(
         `DELETE FROM login_attempt_reservations
          WHERE reservation_id = ? AND ip_address = ?`,
@@ -289,18 +279,45 @@ export const recordFailedLogin = async (
       ? null
       : Number(attempt.blocked_until)
 
-    failedAttempts += 1
+    const windowExpired =
+      now - reservationWindow >= ATTEMPT_WINDOW
 
-    const newBlock = failedAttempts >= MAX_ATTEMPTS
-      ? now + BLOCK_DURATION
-      : currentBlock
+    const blockExpired =
+      currentBlock !== null && now >= currentBlock
+
+    let newBlock: number | null
+
+    if (windowExpired && (currentBlock === null || blockExpired)) {
+      firstAttemptAt = now
+      failedAttempts = 1
+      newBlock = null
+
+      // Carry other active reservations into the new window.
+      await connection.execute(
+        `UPDATE login_attempt_reservations
+         SET window_start = ?
+         WHERE ip_address = ?
+           AND window_start = ?
+           AND expires_at > ?`,
+        [now, ip, reservationWindow, now],
+      )
+    } else {
+      failedAttempts += 1
+
+      const activeBlock = blockExpired ? null : currentBlock
+
+      newBlock = failedAttempts >= MAX_ATTEMPTS
+        ? now + BLOCK_DURATION
+        : activeBlock
+    }
 
     await connection.execute(
       `UPDATE login_attempts
        SET failed_attempts = ?,
+           first_attempt_at = ?,
            blocked_until = ?
        WHERE ip_address = ?`,
-      [failedAttempts, newBlock, ip],
+      [failedAttempts, firstAttemptAt, newBlock, ip],
     )
 
     await connection.execute(

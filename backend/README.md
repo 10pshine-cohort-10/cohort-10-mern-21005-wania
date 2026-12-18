@@ -2,11 +2,30 @@
 
 ## Database Setup
 
+### Fresh Database
+
 1. Create a database named `notes_app` in MySQL.
 2. Open MySQL Workbench and connect to your server.
 3. Select `notes_app` from the SCHEMAS panel.
 4. Open the `database/schema.sql` file.
 5. Run the SQL script to create the required tables.
+
+### Existing Database Upgrade
+
+If you already have an existing database, you must apply the new migration before starting the updated backend.
+
+1. Open MySQL Workbench and connect to your server.
+2. Select the existing `notes_app` database.
+3. Check whether the `window_start` column already exists by running:
+
+   ```sql
+   DESCRIBE login_attempt_reservations;
+   ```
+
+4. If `window_start` does not exist, open `database/migrations/add_window_start.sql` and run the SQL script.
+5. If the column already exists, skip the migration.
+
+**Note:** Do not run this migration more than once. It is only needed for existing databases that do not already have the `window_start` column.
 
 ## Run Backend
 
