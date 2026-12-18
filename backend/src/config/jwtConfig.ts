@@ -1,6 +1,10 @@
-const jwtSecret = process.env.JWT_SECRET?.trim()
+const jwtSecret = process.env.JWT_SECRET
 
-if (!jwtSecret || Buffer.byteLength(jwtSecret, 'utf8') < 32) {
+if (
+  !jwtSecret ||
+  !jwtSecret.trim() ||
+  Buffer.byteLength(jwtSecret, 'utf8') < 32
+) {
   throw new Error(
     'JWT_SECRET must be set and contain at least 32 bytes.',
   )

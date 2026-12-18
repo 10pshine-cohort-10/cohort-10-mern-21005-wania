@@ -43,7 +43,6 @@ Checks whether the backend server is running.
 |---|---|---|
 | POST | `/api/auth/signup` | Register a user |
 | POST | `/api/auth/login` | Log in a user |
-| POST | `/api/auth/logout` | Log out a user |
 
 **Login Request**
 

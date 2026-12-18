@@ -1,5 +1,6 @@
 import { Request, Response } from 'express'
 import { ResultSetHeader, RowDataPacket } from 'mysql2'
+import { PoolConnection } from 'mysql2/promise'
 import db from '../config/database'
 
 interface Note extends RowDataPacket {
@@ -9,6 +10,10 @@ interface Note extends RowDataPacket {
   content: string | null
   created_at: Date
   updated_at: Date
+}
+
+interface UserStorageRow extends RowDataPacket {
+  totalSize: string | number
 }
 
 const MAX_NOTE_SIZE = 100 * 1024
@@ -39,21 +44,41 @@ const getNoteId = (req: Request, res: Response) => {
   return noteId
 }
 
+const lockUser = async (
+  connection: PoolConnection,
+  userId: number,
+): Promise<boolean> => {
+  const [users] = await connection.execute<RowDataPacket[]>(
+    'SELECT id FROM users WHERE id = ? FOR UPDATE',
+    [userId],
+  )
+
+  return users.length > 0
+}
+
 const getUserStorage = async (
+  connection: PoolConnection,
   userId: number,
   excludeNoteId?: number,
 ): Promise<number> => {
-  const query = excludeNoteId
-    ? 'SELECT COALESCE(SUM(OCTET_LENGTH(content)), 0) AS totalSize FROM notes WHERE user_id = ? AND id != ?'
-    : 'SELECT COALESCE(SUM(OCTET_LENGTH(content)), 0) AS totalSize FROM notes WHERE user_id = ?'
+  try {
+    const query = excludeNoteId === undefined
+      ? 'SELECT COALESCE(SUM(OCTET_LENGTH(content)), 0) AS totalSize FROM notes WHERE user_id = ?'
+      : 'SELECT COALESCE(SUM(OCTET_LENGTH(content)), 0) AS totalSize FROM notes WHERE user_id = ? AND id != ?'
 
-  const values = excludeNoteId
-    ? [userId, excludeNoteId]
-    : [userId]
+    const values = excludeNoteId === undefined
+      ? [userId]
+      : [userId, excludeNoteId]
 
-  const [rows] = await db.execute<RowDataPacket[]>(query, values)
+    const [rows] = await connection.execute<UserStorageRow[]>(
+      query,
+      values,
+    )
 
-  return Number(rows[0].totalSize)
+    return Number(rows[0].totalSize)
+  } catch (error) {
+    throw error
+  }
 }
 
 export const getNotes = async (req: Request, res: Response) => {
@@ -147,29 +172,50 @@ export const createNote = async (
     })
   }
 
+  const noteContent = content ?? ''
+  let connection: PoolConnection | undefined
+
   try {
-    const noteContent = content ?? ''
-    const currentStorage = await getUserStorage(userId)
+    connection = await db.getConnection()
+    await connection.beginTransaction()
+
+    const userExists = await lockUser(connection, userId)
+
+    if (!userExists) {
+      await connection.rollback()
+      return res.status(401).json({ message: 'Please log in first.' })
+    }
+
+    const currentStorage = await getUserStorage(connection, userId)
     const newStorage = currentStorage +
       Buffer.byteLength(noteContent, 'utf8')
 
     if (newStorage > MAX_USER_STORAGE) {
+      await connection.rollback()
       return res.status(400).json({
         message: 'Your 5 MB note storage limit has been reached.',
       })
     }
 
-    const [result] = await db.execute<ResultSetHeader>(
+    const [result] = await connection.execute<ResultSetHeader>(
       'INSERT INTO notes (user_id, title, content) VALUES (?, ?, ?)',
       [userId, title.trim(), noteContent],
     )
+
+    await connection.commit()
 
     return res.status(201).json({
       message: 'Note created successfully.',
       noteId: result.insertId,
     })
   } catch {
+    if (connection) {
+      await connection.rollback()
+    }
+
     return res.status(500).json({ message: 'Failed to create note.' })
+  } finally {
+    connection?.release()
   }
 }
 
@@ -197,36 +243,68 @@ export const updateNote = async (
     })
   }
 
+  let connection: PoolConnection | undefined
+
   try {
-    const [existingNotes] = await db.execute<Note[]>(
+    connection = await db.getConnection()
+    await connection.beginTransaction()
+
+    const userExists = await lockUser(connection, userId)
+
+    if (!userExists) {
+      await connection.rollback()
+      return res.status(401).json({ message: 'Please log in first.' })
+    }
+
+    const [existingNotes] = await connection.execute<Note[]>(
       'SELECT id FROM notes WHERE id = ? AND user_id = ?',
       [noteId, userId],
     )
 
     if (existingNotes.length === 0) {
+      await connection.rollback()
       return res.status(404).json({ message: 'Note not found.' })
     }
 
-    const currentStorage = await getUserStorage(userId, noteId)
+    const currentStorage = await getUserStorage(
+      connection,
+      userId,
+      noteId,
+    )
+
     const newStorage = currentStorage +
       Buffer.byteLength(content, 'utf8')
 
     if (newStorage > MAX_USER_STORAGE) {
+      await connection.rollback()
       return res.status(400).json({
         message: 'Your 5 MB note storage limit has been reached.',
       })
     }
 
-    await db.execute<ResultSetHeader>(
+    const [result] = await connection.execute<ResultSetHeader>(
       'UPDATE notes SET title = ?, content = ? WHERE id = ? AND user_id = ?',
       [title.trim(), content, noteId, userId],
     )
+
+    if (result.affectedRows === 0) {
+      await connection.rollback()
+      return res.status(404).json({ message: 'Note not found.' })
+    }
+
+    await connection.commit()
 
     return res.status(200).json({
       message: 'Note updated successfully.',
     })
   } catch {
+    if (connection) {
+      await connection.rollback()
+    }
+
     return res.status(500).json({ message: 'Failed to update note.' })
+  } finally {
+    connection?.release()
   }
 }
 
