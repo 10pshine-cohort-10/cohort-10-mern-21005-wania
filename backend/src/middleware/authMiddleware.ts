@@ -11,15 +11,13 @@ export const authenticateToken = (
   res: Response,
   next: NextFunction,
 ) => {
-  const authHeader = req.headers.authorization
+  const token = req.cookies?.token
 
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
+  if (!token) {
     return res.status(401).json({
       message: 'Access denied. Please log in.',
     })
   }
-
-  const token = authHeader.split(' ')[1]
 
   try {
     const decoded = jwt.verify(

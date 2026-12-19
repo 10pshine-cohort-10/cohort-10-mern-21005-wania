@@ -29,6 +29,12 @@ type UserRow = RowDataPacket & {
   password: string
 }
 
+type CurrentUserRow = RowDataPacket & {
+  id: number
+  name: string
+  email: string
+}
+
 const MAX_PASSWORD_BYTES = 72
 
 const isPasswordTooLong = (password: string) =>
@@ -126,4 +132,54 @@ export const loginUser = async ({ email, password }: LoginData) => {
 
     throw new Error('Login failed')
   }
+}
+
+export const changePassword = async (
+  userId: number,
+  currentPassword: string,
+  newPassword: string,
+) => {
+  if (isPasswordTooLong(currentPassword) || isPasswordTooLong(newPassword)) {
+    throw new AuthError('Password must not exceed 72 bytes')
+  }
+
+  const [users] = await db.execute<UserRow[]>(
+    'SELECT id, password FROM users WHERE id = ?',
+    [userId],
+  )
+
+  const user = users[0]
+
+  if (!user) {
+    throw new AuthError('User not found')
+  }
+
+  const isCurrentPasswordValid = await bcrypt.compare(
+    currentPassword,
+    user.password,
+  )
+
+  if (!isCurrentPasswordValid) {
+    throw new AuthError('Current password is incorrect')
+  }
+
+  if (currentPassword === newPassword) {
+    throw new AuthError('New password must be different from current password')
+  }
+
+  const hashedPassword = await bcrypt.hash(newPassword, 10)
+
+  await db.execute<ResultSetHeader>(
+    'UPDATE users SET password = ? WHERE id = ?',
+    [hashedPassword, userId],
+  )
+}
+
+export const getUserById = async (userId: number) => {
+  const [users] = await db.execute<CurrentUserRow[]>(
+    'SELECT id, name, email FROM users WHERE id = ?',
+    [userId],
+  )
+
+  return users[0] ?? null
 }
