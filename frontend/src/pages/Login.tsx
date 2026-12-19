@@ -8,7 +8,6 @@ function Login() {
   const [showPassword, setShowPassword] = useState(false)
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
-
   const [isPending, setIsPending] = useState(false)
   const isSubmitting = useRef(false)
 
@@ -24,7 +23,6 @@ function Login() {
 
     isSubmitting.current = true
     setIsPending(true)
-
     setError('')
     setSuccess('')
 
@@ -34,12 +32,7 @@ function Login() {
     const password = String(formData.get('password') || '')
 
     try {
-      const data = await loginUser({ email, password })
-      console.log('Login response:', data)
-      localStorage.setItem('token', data.token)
-      localStorage.setItem('userName', data.user.name)
-      localStorage.setItem('userId', String(data.user.id))
-      localStorage.setItem('userEmail', data.user.email)
+      await loginUser({ email, password })
       navigate('/dashboard', { replace: true })
     } catch (error) {
       const message =

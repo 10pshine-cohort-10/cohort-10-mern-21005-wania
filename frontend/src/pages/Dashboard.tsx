@@ -1,4 +1,3 @@
-
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
@@ -21,18 +20,23 @@ import {
   CheckCircle,
 } from 'lucide-react'
 
-type Note = {
-  id: number
-  title: string
-  content: string
-  tag: string
-  color: string
-  paperStyle?: string
-  updatedAt: string
-  favourite: boolean
-  pinned: boolean
-  deleted: boolean
-}
+import {
+  getCurrentUser,
+  logoutUser,
+  changePassword,
+  type User,
+} from '../services/authService'
+
+import {
+  getNotes,
+  getTrashNotes,
+  toggleFavourite as toggleFavouriteApi,
+  togglePin as togglePinApi,
+  deleteNote as deleteNoteApi,
+  restoreNote as restoreNoteApi,
+  permanentlyDeleteNote,
+  type Note,
+} from '../services/noteService'
 
 type Theme = 'light' | 'dark'
 
@@ -135,22 +139,10 @@ function getPasswordByteLength(password: string) {
 function Dashboard() {
   const navigate = useNavigate()
 
-  const userId = localStorage.getItem('userId')
-  const userName = localStorage.getItem('userName') || 'User'
-  const userEmail = localStorage.getItem('userEmail') || ''
-
-  const [notes, setNotes] = useState<Note[]>(() => {
-    try {
-      if (!userId) return []
-
-      const savedNotes = localStorage.getItem(`notes-${userId}`)
-      const parsedNotes = savedNotes ? JSON.parse(savedNotes) : []
-
-      return Array.isArray(parsedNotes) ? parsedNotes : []
-    } catch {
-      return []
-    }
-  })
+  const [user, setUser] = useState<User | null>(null)
+  const [notes, setNotes] = useState<Note[]>([])
+  const [isLoading, setIsLoading] = useState(true)
+  const [dashboardError, setDashboardError] = useState('')
 
   const [activeView, setActiveView] = useState('Dashboard')
   const [openMenu, setOpenMenu] = useState<number | null>(null)
@@ -163,21 +155,45 @@ function Dashboard() {
   const [newPassword, setNewPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [passwordError, setPasswordError] = useState('')
+  const [isChangingPassword, setIsChangingPassword] = useState(false)
 
-  const [theme, setTheme] = useState<Theme>(() => {
-    const savedTheme = localStorage.getItem('notes-theme')
-    return savedTheme === 'dark' ? 'dark' : 'light'
-  })
+  const [theme, setTheme] = useState<Theme>('light')
+
+  const userName = user?.name || 'User'
+  const userEmail = user?.email || ''
 
   useEffect(() => {
-    if (userId) {
-      localStorage.setItem(`notes-${userId}`, JSON.stringify(notes))
+    const loadDashboard = async () => {
+      try {
+        const currentUser = await getCurrentUser()
+        setUser(currentUser)
+
+        const [activeNotes, trashNotes] = await Promise.all([
+          getNotes(),
+          getTrashNotes(),
+        ])
+
+        setNotes([...activeNotes, ...trashNotes])
+      } catch (error) {
+        const message =
+          error instanceof Error ? error.message : 'Unable to load dashboard'
+
+        setDashboardError(message)
+
+        if (
+          message.toLowerCase().includes('log in') ||
+          message.toLowerCase().includes('token') ||
+          message.toLowerCase().includes('unauthorized')
+        ) {
+          navigate('/login', { replace: true })
+        }
+      } finally {
+        setIsLoading(false)
+      }
     }
-  }, [notes, userId])
 
-  useEffect(() => {
-    localStorage.setItem('notes-theme', theme)
-  }, [theme])
+    loadDashboard()
+  }, [navigate])
 
   const activeNotes = notes.filter((note) => !note.deleted)
 
@@ -200,59 +216,117 @@ function Dashboard() {
             ? notes.filter((note) => note.deleted)
             : sortedNotes
 
-  const toggleFavourite = (id: number) => {
-    setNotes((current) =>
-      current.map((note) =>
-        note.id === id
-          ? { ...note, favourite: !note.favourite }
-          : note
+  const toggleFavourite = async (id: number) => {
+    const note = notes.find((item) => item.id === id)
+
+    if (!note) return
+
+    try {
+      await toggleFavouriteApi(id, !note.favourite)
+
+      setNotes((current) =>
+        current.map((item) =>
+          item.id === id
+            ? { ...item, favourite: !item.favourite }
+            : item
+        )
       )
-    )
-  }
-
-  const togglePin = (id: number) => {
-    setNotes((current) =>
-      current.map((note) =>
-        note.id === id
-          ? { ...note, pinned: !note.pinned }
-          : note
+    } catch (error) {
+      setDashboardError(
+        error instanceof Error ? error.message : 'Unable to update favourite'
       )
-    )
+    }
   }
 
-  const deleteNote = (id: number) => {
-    setNotes((current) =>
-      current.map((note) =>
-        note.id === id
-          ? { ...note, deleted: true, favourite: false, pinned: false }
-          : note
+  const togglePin = async (id: number) => {
+    const note = notes.find((item) => item.id === id)
+
+    if (!note) return
+
+    try {
+      await togglePinApi(id, !note.pinned)
+
+      setNotes((current) =>
+        current.map((item) =>
+          item.id === id
+            ? { ...item, pinned: !item.pinned }
+            : item
+        )
       )
-    )
-    setOpenMenu(null)
-  }
-
-  const restoreNote = (id: number) => {
-    setNotes((current) =>
-      current.map((note) =>
-        note.id === id ? { ...note, deleted: false } : note
+    } catch (error) {
+      setDashboardError(
+        error instanceof Error ? error.message : 'Unable to update pin'
       )
-    )
-    setOpenMenu(null)
+    }
   }
 
-  const permanentlyDelete = (id: number) => {
-    setNotes((current) => current.filter((note) => note.id !== id))
-    setOpenMenu(null)
+  const deleteNote = async (id: number) => {
+    try {
+      await deleteNoteApi(id)
+
+      setNotes((current) =>
+        current.map((note) =>
+          note.id === id
+            ? { ...note, deleted: true, favourite: false, pinned: false }
+            : note
+        )
+      )
+
+      setOpenMenu(null)
+    } catch (error) {
+      setDashboardError(
+        error instanceof Error ? error.message : 'Unable to delete note'
+      )
+    }
   }
 
-  const handleLogout = () => {
-    localStorage.removeItem('token')
-    localStorage.removeItem('userName')
-    localStorage.removeItem('userId')
-    localStorage.removeItem('userEmail')
+  const restoreNote = async (id: number) => {
+    try {
+      await restoreNoteApi(id)
 
-    setProfileMenuOpen(false)
-    navigate('/login', { replace: true })
+      setNotes((current) =>
+        current.map((note) =>
+          note.id === id ? { ...note, deleted: false } : note
+        )
+      )
+
+      setOpenMenu(null)
+    } catch (error) {
+      setDashboardError(
+        error instanceof Error ? error.message : 'Unable to restore note'
+      )
+    }
+  }
+
+  const permanentlyDelete = async (id: number) => {
+    try {
+      await permanentlyDeleteNote(id)
+
+      setNotes((current) =>
+        current.filter((note) => note.id !== id)
+      )
+
+      setOpenMenu(null)
+    } catch (error) {
+      setDashboardError(
+        error instanceof Error
+          ? error.message
+          : 'Unable to permanently delete note'
+      )
+    }
+  }
+
+  const handleLogout = async () => {
+    try {
+      await logoutUser()
+      navigate('/login', { replace: true })
+    } catch (error) {
+      setDashboardError(
+        error instanceof Error ? error.message : 'Unable to log out'
+      )
+    } finally {
+      setProfileMenuOpen(false)
+    }
   }
 
   const navigation = [
@@ -273,8 +347,9 @@ function Dashboard() {
     setPasswordError('')
   }
 
-  const handlePasswordValidation = () => {
+  const handlePasswordValidation = async () => {
     setPasswordError('')
+    setPasswordSuccess(false)
 
     if (!currentPassword || !newPassword || !confirmPassword) {
       setPasswordError('Please fill in all fields.')
@@ -291,9 +366,34 @@ function Dashboard() {
       return
     }
 
-    resetPasswordForm()
-    setShowPasswordForm(false)
-    setPasswordSuccess(true)
+    try {
+      setIsChangingPassword(true)
+
+      await changePassword({
+        currentPassword,
+        newPassword,
+      })
+
+      resetPasswordForm()
+      setShowPasswordForm(false)
+      setPasswordSuccess(true)
+    } catch (error) {
+      setPasswordError(
+        error instanceof Error
+          ? error.message
+          : 'Unable to change password. Please try again.'
+      )
+    } finally {
+      setIsChangingPassword(false)
+    }
+  }
+
+  if (isLoading) {
+    return (
+      <div className="dashboard">
+        <p>Loading your dashboard...</p>
+      </div>
+    )
   }
 
   return (
@@ -447,6 +547,12 @@ function Dashboard() {
           </div>
         </header>
 
+        {dashboardError && (
+          <p className="error-message" role="alert">
+            {dashboardError}
+          </p>
+        )}
+
         {activeView === 'View Profile' ? (
           <section className="profile-page">
             <div className="profile-page-heading">
@@ -490,8 +596,7 @@ function Dashboard() {
                 >
                   <CheckCircle size={20} />
                   <span>
-                    Password details passed validation. Backend connection is
-                    required to update your password.
+                    Your password has been changed successfully.
                   </span>
 
                   <button
@@ -532,6 +637,7 @@ function Dashboard() {
                     aria-label="Current Password"
                     value={currentPassword}
                     onChange={(e) => setCurrentPassword(e.target.value)}
+                    disabled={isChangingPassword}
                   />
 
                   <input
@@ -540,6 +646,7 @@ function Dashboard() {
                     aria-label="New Password"
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
+                    disabled={isChangingPassword}
                   />
 
                   <input
@@ -548,6 +655,7 @@ function Dashboard() {
                     aria-label="Confirm New Password"
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
+                    disabled={isChangingPassword}
                   />
 
                   <div className="password-form-actions">
@@ -557,6 +665,7 @@ function Dashboard() {
                         setShowPasswordForm(false)
                         resetPasswordForm()
                       }}
+                      disabled={isChangingPassword}
                     >
                       Cancel
                     </button>
@@ -564,8 +673,9 @@ function Dashboard() {
                     <button
                       type="button"
                       onClick={handlePasswordValidation}
+                      disabled={isChangingPassword}
                     >
-                      Update Password
+                      {isChangingPassword ? 'Updating...' : 'Update Password'}
                     </button>
                   </div>
                 </div>

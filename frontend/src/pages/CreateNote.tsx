@@ -17,6 +17,11 @@ import {
   Undo,
   Redo,
 } from 'lucide-react'
+import {
+  createNote,
+  updateNote,
+  togglePin,
+} from '../services/noteService'
 import './CreateNote.css'
 
 type Note = {
@@ -168,116 +173,31 @@ function CreateNote() {
   }
 
   const applyHighlight = (colour: string) => {
-    applyTextStyle({ backgroundColor: colour })
+    if (!restoreSelection()) return
+
+    document.execCommand('styleWithCSS', false, 'true')
+
+    const success = document.execCommand(
+      'hiliteColor',
+      false,
+      colour
+    )
+
+    if (!success) {
+      document.execCommand('backColor', false, colour)
+    }
+
+    saveSelection()
   }
 
   const removeHighlight = () => {
     if (!restoreSelection()) return
 
-    const selection = window.getSelection()
-    const editor = editorRef.current
+      document.execCommand('styleWithCSS', false, 'true')
+      document.execCommand('hiliteColor', false, 'transparent')
+      document.execCommand('backColor', false, 'transparent')
 
-    if (!selection || !editor || selection.rangeCount === 0) return
-
-    const range = selection.getRangeAt(0)
-
-    if (
-      range.collapsed ||
-      !editor.contains(range.commonAncestorContainer)
-    ) {
-      return
-    }
-
-    const highlightedElements = Array.from(
-      editor.querySelectorAll('span[style*="background"], mark')
-    ) as HTMLElement[]
-
-    let changed = false
-
-    highlightedElements.forEach((element) => {
-      const elementRange = document.createRange()
-      elementRange.selectNodeContents(element)
-
-      const selectionInsideElement =
-        elementRange.compareBoundaryPoints(
-          Range.START_TO_START,
-          range
-        ) <= 0 &&
-        elementRange.compareBoundaryPoints(
-          Range.END_TO_END,
-          range
-        ) >= 0
-
-      if (!selectionInsideElement) return
-
-      const beforeRange = document.createRange()
-      beforeRange.selectNodeContents(element)
-      beforeRange.setEnd(range.startContainer, range.startOffset)
-
-      const afterRange = document.createRange()
-      afterRange.selectNodeContents(element)
-      afterRange.setStart(range.endContainer, range.endOffset)
-
-      const beforeContent = beforeRange.cloneContents()
-      const selectedContent = range.cloneContents()
-      const afterContent = afterRange.cloneContents()
-
-      const createPart = (content: DocumentFragment) => {
-        const clone = element.cloneNode(false) as HTMLElement
-        clone.appendChild(content)
-        return clone
-      }
-
-      const fragment = document.createDocumentFragment()
-
-      if (beforeContent.hasChildNodes()) {
-        fragment.appendChild(createPart(beforeContent))
-      }
-
-      if (selectedContent.hasChildNodes()) {
-        const selectedPart = createPart(selectedContent)
-
-        if (selectedPart.tagName === 'MARK') {
-          const replacement = document.createElement('span')
-
-          Array.from(selectedPart.attributes).forEach((attribute) => {
-            if (
-              attribute.name !== 'style' &&
-              attribute.name !== 'class'
-            ) {
-              replacement.setAttribute(attribute.name, attribute.value)
-            }
-          })
-
-          replacement.style.cssText = selectedPart.style.cssText
-          replacement.style.removeProperty('background')
-          replacement.style.removeProperty('background-color')
-          replacement.className = selectedPart.className
-
-          while (selectedPart.firstChild) {
-            replacement.appendChild(selectedPart.firstChild)
-          }
-
-          fragment.appendChild(replacement)
-        } else {
-          selectedPart.style.removeProperty('background')
-          selectedPart.style.removeProperty('background-color')
-          fragment.appendChild(selectedPart)
-        }
-      }
-
-      if (afterContent.hasChildNodes()) {
-        fragment.appendChild(createPart(afterContent))
-      }
-
-      element.replaceWith(fragment)
-      changed = true
-    })
-
-    if (changed) {
-      savedRangeRef.current = null
-      selection.removeAllRanges()
-    }
+      saveSelection()
   }
 
   const toggleMenu = (menu: Exclude<ToolbarMenu, null>) => {
@@ -299,7 +219,7 @@ function CreateNote() {
   const addChecklist = () => {
     runFormat(
       'insertHTML',
-      '<input type="checkbox" /> <span>Checklist item</span><br>'
+      '<input type="checkbox" contenteditable="false" />&nbsp;<br>'
     )
   }
 
@@ -311,15 +231,7 @@ function CreateNote() {
     }
   }
 
-  // Save notes using the same user-specific key as Dashboard.tsx.
-  const saveNote = () => {
-    const userId = localStorage.getItem('userId')
-
-    if (!userId) {
-      setNotification('Please log in before saving a note.')
-      return
-    }
-
+  const saveNote = async () => {
     const editor = editorRef.current
     const content = editor?.innerHTML || ''
     const textContent = editor?.innerText.trim() || ''
@@ -333,51 +245,37 @@ function CreateNote() {
       return
     }
 
-    const storageKey = `notes-${userId}`
-
-    let savedNotes: Note[] = []
-
-    try {
-      const storedNotes = localStorage.getItem(storageKey)
-      savedNotes = storedNotes ? JSON.parse(storedNotes) : []
-
-      if (!Array.isArray(savedNotes)) {
-        savedNotes = []
-      }
-    } catch {
-      setNotification('Unable to load your saved notes.')
-      return
-    }
-
-    const note: Note = {
-      id: existingNote?.id || Date.now(),
+    const noteData = {
       title: title.trim(),
       content,
       tag,
       color: paperColour,
       paperStyle,
-      updatedAt: new Date().toISOString(),
-      favourite: existingNote?.favourite || false,
-      pinned,
-      deleted: existingNote?.deleted || false,
     }
 
-    const updatedNotes = existingNote
-      ? savedNotes.map((item) =>
-          item.id === existingNote.id ? note : item
-        )
-      : [...savedNotes, note]
+    try {
+      if (existingNote) {
+        await updateNote(existingNote.id, noteData)
 
-    if (
-      existingNote &&
-      !savedNotes.some((item) => item.id === existingNote.id)
-    ) {
-      updatedNotes.push(note)
+        if (existingNote.pinned !== pinned) {
+          await togglePin(existingNote.id, pinned)
+        }
+      } else {
+        const result = await createNote(noteData)
+
+        if (pinned && result.noteId) {
+          await togglePin(result.noteId, true)
+        }
+      }
+
+      navigate('/dashboard')
+    } catch (error) {
+      setNotification(
+        error instanceof Error
+          ? error.message
+          : 'Unable to save your note.'
+      )
     }
-
-    localStorage.setItem(storageKey, JSON.stringify(updatedNotes))
-
-    navigate('/dashboard')
   }
 
   return (
