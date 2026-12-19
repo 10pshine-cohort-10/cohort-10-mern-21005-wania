@@ -3,11 +3,12 @@ import AuthLayout from './components/AuthLayout'
 import Login from './pages/Login'
 import Signup from './pages/Signup'
 import Dashboard from './pages/Dashboard'
+import CreateNote from './pages/CreateNote'
 import './App.css'
 
-function ProtectedRoute() {
+function ProtectedRoute({ children }: { children: React.ReactNode }) {
   return localStorage.getItem('token') ? (
-    <Dashboard />
+    children
   ) : (
     <Navigate to="/login" replace />
   )
@@ -23,7 +24,23 @@ function App() {
           <Route path="/signup" element={<Signup />} />
         </Route>
 
-        <Route path="/dashboard" element={<ProtectedRoute />} />
+        <Route
+          path="/dashboard"
+          element={
+            <ProtectedRoute>
+              <Dashboard />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/create-note"
+          element={
+            <ProtectedRoute>
+              <CreateNote />
+            </ProtectedRoute>
+          }
+        />
       </Routes>
     </BrowserRouter>
   )

@@ -35,8 +35,11 @@ function Login() {
 
     try {
       const data = await loginUser({ email, password })
-      
+      console.log('Login response:', data)
       localStorage.setItem('token', data.token)
+      localStorage.setItem('userName', data.user.name)
+      localStorage.setItem('userId', String(data.user.id))
+      localStorage.setItem('userEmail', data.user.email)
       navigate('/dashboard', { replace: true })
     } catch (error) {
       const message =
