@@ -1,7 +1,57 @@
 import { Request, Response } from 'express'
 import * as noteService from '../services/noteService'
 
-export const createNote = async (req: Request, res: Response) => {
+type NoteBody = {
+  title: string
+  content: string
+  tag: string
+  color: string
+  paperStyle: string
+}
+
+type FavouriteBody = {
+  favourite: boolean
+}
+
+type PinBody = {
+  pinned: boolean
+}
+
+type TrashBody = {
+  trashToken: string
+}
+
+const isValidNoteBody = (body: unknown): body is NoteBody => {
+  if (
+    typeof body !== 'object' ||
+    body === null ||
+    Array.isArray(body)
+  ) {
+    return false
+  }
+
+  const note = body as Record<string, unknown>
+
+  return (
+    typeof note.title === 'string' &&
+    note.title.trim().length > 0 &&
+    typeof note.content === 'string' &&
+    typeof note.tag === 'string' &&
+    typeof note.color === 'string' &&
+    typeof note.paperStyle === 'string'
+  )
+}
+
+export const createNote = async (
+  req: Request<{}, unknown, NoteBody>,
+  res: Response,
+) => {
+  if (!isValidNoteBody(req.body)) {
+    return res.status(400).json({
+      message: 'Invalid note data. All required fields must be provided.',
+    })
+  }
+
   try {
     const noteId = await noteService.createNote(req.userId!, req.body)
 
@@ -19,7 +69,6 @@ export const createNote = async (req: Request, res: Response) => {
 export const getNotes = async (req: Request, res: Response) => {
   try {
     const notes = await noteService.getNotes(req.userId!)
-
     return res.status(200).json(notes)
   } catch {
     return res.status(500).json({
@@ -31,7 +80,6 @@ export const getNotes = async (req: Request, res: Response) => {
 export const getTrashNotes = async (req: Request, res: Response) => {
   try {
     const notes = await noteService.getTrashNotes(req.userId!)
-
     return res.status(200).json(notes)
   } catch {
     return res.status(500).json({
@@ -40,7 +88,16 @@ export const getTrashNotes = async (req: Request, res: Response) => {
   }
 }
 
-export const updateNote = async (req: Request, res: Response) => {
+export const updateNote = async (
+  req: Request<{ id: string }, unknown, NoteBody>,
+  res: Response,
+) => {
+  if (!isValidNoteBody(req.body)) {
+    return res.status(400).json({
+      message: 'Invalid note data. All required fields must be provided.',
+    })
+  }
+
   try {
     const affectedRows = await noteService.updateNote(
       req.userId!,
@@ -62,7 +119,16 @@ export const updateNote = async (req: Request, res: Response) => {
   }
 }
 
-export const toggleFavourite = async (req: Request, res: Response) => {
+export const toggleFavourite = async (
+  req: Request<{ id: string }, unknown, FavouriteBody>,
+  res: Response,
+) => {
+  if (typeof req.body?.favourite !== 'boolean') {
+    return res.status(400).json({
+      message: 'Favourite must be a boolean',
+    })
+  }
+
   try {
     const affectedRows = await noteService.toggleFavourite(
       req.userId!,
@@ -84,7 +150,16 @@ export const toggleFavourite = async (req: Request, res: Response) => {
   }
 }
 
-export const togglePin = async (req: Request, res: Response) => {
+export const togglePin = async (
+  req: Request<{ id: string }, unknown, PinBody>,
+  res: Response,
+) => {
+  if (typeof req.body?.pinned !== 'boolean') {
+    return res.status(400).json({
+      message: 'Pinned must be a boolean',
+    })
+  }
+
   try {
     const affectedRows = await noteService.togglePin(
       req.userId!,
@@ -106,19 +181,23 @@ export const togglePin = async (req: Request, res: Response) => {
   }
 }
 
-export const deleteNote = async (req: Request, res: Response) => {
+export const deleteNote = async (
+  req: Request<{ id: string }>,
+  res: Response,
+) => {
   try {
-    const affectedRows = await noteService.deleteNote(
+    const result = await noteService.deleteNote(
       req.userId!,
       Number(req.params.id),
     )
 
-    if (!affectedRows) {
+    if (!result.affectedRows || !result.trashToken) {
       return res.status(404).json({ message: 'Note not found' })
     }
 
     return res.status(200).json({
       message: 'Note moved to trash',
+      trashToken: result.trashToken,
     })
   } catch {
     return res.status(500).json({
@@ -127,7 +206,10 @@ export const deleteNote = async (req: Request, res: Response) => {
   }
 }
 
-export const restoreNote = async (req: Request, res: Response) => {
+export const restoreNote = async (
+  req: Request<{ id: string }>,
+  res: Response,
+) => {
   try {
     const affectedRows = await noteService.restoreNote(
       req.userId!,
@@ -149,17 +231,28 @@ export const restoreNote = async (req: Request, res: Response) => {
 }
 
 export const permanentlyDeleteNote = async (
-  req: Request,
+  req: Request<{ id: string }, unknown, TrashBody>,
   res: Response,
 ) => {
+  const { trashToken } = req.body ?? {}
+
+  if (typeof trashToken !== 'string' || !trashToken.trim()) {
+    return res.status(400).json({
+      message: 'A valid trash token is required',
+    })
+  }
+
   try {
     const affectedRows = await noteService.permanentlyDeleteNote(
       req.userId!,
       Number(req.params.id),
+      trashToken,
     )
 
     if (!affectedRows) {
-      return res.status(404).json({ message: 'Note not found' })
+      return res.status(404).json({
+        message: 'Note not found or Trash entry has changed',
+      })
     }
 
     return res.status(200).json({

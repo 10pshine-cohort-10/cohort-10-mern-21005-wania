@@ -27,6 +27,7 @@ type UserRow = RowDataPacket & {
   name: string
   email: string
   password: string
+  token_version: number
 }
 
 type CurrentUserRow = RowDataPacket & {
@@ -49,7 +50,7 @@ export const signupUser = async ({ name, email, password }: SignupData) => {
     }
 
     const [existingUsers] = await db.execute<UserRow[]>(
-      'SELECT id, name, email, password FROM users WHERE email = ?',
+      'SELECT id, name, email, password, token_version FROM users WHERE email = ?',
       [email],
     )
 
@@ -98,7 +99,7 @@ export const loginUser = async ({ email, password }: LoginData) => {
     }
 
     const [users] = await db.execute<UserRow[]>(
-      'SELECT id, name, email, password FROM users WHERE email = ?',
+      'SELECT id, name, email, password, token_version FROM users WHERE email = ?',
       [email],
     )
 
@@ -112,7 +113,10 @@ export const loginUser = async ({ email, password }: LoginData) => {
     }
 
     const token = jwt.sign(
-      { userId: user.id },
+      {
+        userId: user.id,
+        tokenVersion: user.token_version,
+      },
       JWT_SECRET,
       { expiresIn: '1d' },
     )
@@ -139,47 +143,75 @@ export const changePassword = async (
   currentPassword: string,
   newPassword: string,
 ) => {
-  if (isPasswordTooLong(currentPassword) || isPasswordTooLong(newPassword)) {
-    throw new AuthError('Password must not exceed 72 bytes')
+  try {
+    if (isPasswordTooLong(currentPassword) || isPasswordTooLong(newPassword)) {
+      throw new AuthError('Password must not exceed 72 bytes')
+    }
+
+    const [users] = await db.execute<UserRow[]>(
+      'SELECT id, password, token_version FROM users WHERE id = ?',
+      [userId],
+    )
+
+    const user = users[0]
+
+    if (!user) {
+      throw new AuthError('User not found')
+    }
+
+    const isCurrentPasswordValid = await bcrypt.compare(
+      currentPassword,
+      user.password,
+    )
+
+    if (!isCurrentPasswordValid) {
+      throw new AuthError('Current password is incorrect')
+    }
+
+    if (currentPassword === newPassword) {
+      throw new AuthError('New password must be different from current password')
+    }
+
+    const hashedPassword = await bcrypt.hash(newPassword, 10)
+
+    const [result] = await db.execute<ResultSetHeader>(
+      `UPDATE users
+       SET password = ?, token_version = token_version + 1
+       WHERE id = ? AND password = ? AND token_version = ?`,
+      [hashedPassword, userId, user.password, user.token_version],
+    )
+
+    if (result.affectedRows === 0) {
+      throw new AuthError(
+        'Password was changed by another request. Please log in again.',
+      )
+    }
+  } catch (error) {
+    if (error instanceof AuthError) {
+      throw error
+    }
+
+    if (error instanceof Error) {
+      throw error
+    }
+
+    throw new Error('Password change failed')
   }
-
-  const [users] = await db.execute<UserRow[]>(
-    'SELECT id, password FROM users WHERE id = ?',
-    [userId],
-  )
-
-  const user = users[0]
-
-  if (!user) {
-    throw new AuthError('User not found')
-  }
-
-  const isCurrentPasswordValid = await bcrypt.compare(
-    currentPassword,
-    user.password,
-  )
-
-  if (!isCurrentPasswordValid) {
-    throw new AuthError('Current password is incorrect')
-  }
-
-  if (currentPassword === newPassword) {
-    throw new AuthError('New password must be different from current password')
-  }
-
-  const hashedPassword = await bcrypt.hash(newPassword, 10)
-
-  await db.execute<ResultSetHeader>(
-    'UPDATE users SET password = ? WHERE id = ?',
-    [hashedPassword, userId],
-  )
 }
 
 export const getUserById = async (userId: number) => {
-  const [users] = await db.execute<CurrentUserRow[]>(
-    'SELECT id, name, email FROM users WHERE id = ?',
-    [userId],
-  )
+  try {
+    const [users] = await db.execute<CurrentUserRow[]>(
+      'SELECT id, name, email FROM users WHERE id = ?',
+      [userId],
+    )
 
-  return users[0] ?? null
+    return users[0] ?? null
+  } catch (error) {
+    if (error instanceof Error) {
+      throw error
+    }
+
+    throw new Error('Failed to retrieve user')
+  }
 }

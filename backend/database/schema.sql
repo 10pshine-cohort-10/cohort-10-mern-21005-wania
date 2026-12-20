@@ -3,6 +3,7 @@ CREATE TABLE IF NOT EXISTS users (
   name VARCHAR(100) NOT NULL,
   email VARCHAR(255) NOT NULL,
   password VARCHAR(255) NOT NULL,
+  token_version INT NOT NULL DEFAULT 0,
   created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
   UNIQUE KEY email (email)
@@ -13,15 +14,31 @@ CREATE TABLE IF NOT EXISTS login_attempts (
   failed_attempts INT DEFAULT 0,
   first_attempt_at BIGINT NOT NULL,
   blocked_until BIGINT DEFAULT NULL
-);
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS login_attempt_reservations (
   reservation_id CHAR(36) PRIMARY KEY,
   ip_address VARCHAR(45) NOT NULL,
   expires_at BIGINT NOT NULL,
   INDEX (ip_address)
-);
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+CREATE TABLE IF NOT EXISTS password_change_attempts (
+  user_id INT NOT NULL,
+  failed_attempts INT DEFAULT 0,
+  first_attempt_at BIGINT NOT NULL,
+  blocked_until BIGINT DEFAULT NULL,
+  PRIMARY KEY (user_id),
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS password_change_attempt_reservations (
+  reservation_id CHAR(36) PRIMARY KEY,
+  user_id INT NOT NULL,
+  expires_at BIGINT NOT NULL,
+  INDEX (user_id),
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS notes (
   id INT NOT NULL AUTO_INCREMENT,
@@ -34,6 +51,7 @@ CREATE TABLE IF NOT EXISTS notes (
   favourite BOOLEAN DEFAULT FALSE,
   pinned BOOLEAN DEFAULT FALSE,
   deleted BOOLEAN DEFAULT FALSE,
+  trash_token CHAR(36) DEFAULT NULL,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (id),

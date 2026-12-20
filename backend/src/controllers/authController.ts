@@ -11,6 +11,12 @@ import {
   releaseLoginReservation,
   LoginReservationLocals,
 } from '../middleware/loginAttemptMiddleware'
+import {
+  recordFailedPasswordChange,
+  resetPasswordChangeAttempts,
+  releasePasswordChangeReservation,
+  PasswordChangeReservationLocals,
+} from '../middleware/passwordChangeAttemptMiddleware'
 
 type SignupRequest = {
   name?: string
@@ -73,6 +79,16 @@ const releaseReservationSafely = async (reservationId: string) => {
         setTimeout(resolve, attempt * 100),
       )
     }
+  }
+}
+
+const releasePasswordReservationSafely = async (
+  reservationId: string,
+) => {
+  try {
+    await releasePasswordChangeReservation(reservationId)
+  } catch (error) {
+    console.error('Failed to release password change reservation:', error)
   }
 }
 
@@ -244,9 +260,20 @@ export const getCurrentUser = async (
 
 export const changePassword = async (
   req: Request<{}, {}, ChangePasswordRequest>,
-  res: Response,
+  res: Response<unknown, PasswordChangeReservationLocals>,
 ) => {
+  const userId = req.userId!
+  const reservationId = res.locals.passwordChangeReservationId
+
+  if (!reservationId) {
+    return res.status(500).json({
+      message: 'Unable to process password change. Please try again.',
+    })
+  }
+
   if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body)) {
+    await releasePasswordReservationSafely(reservationId)
+
     return res.status(400).json({
       message: 'Invalid request body',
     })
@@ -260,6 +287,8 @@ export const changePassword = async (
     !currentPassword ||
     !newPassword
   ) {
+    await releasePasswordReservationSafely(reservationId)
+
     return res.status(400).json({
       message: 'Current password and new password are required',
     })
@@ -267,20 +296,33 @@ export const changePassword = async (
 
   try {
     await changePasswordService(
-      req.userId!,
+      userId,
       currentPassword,
       newPassword,
     )
-
-    return res.status(200).json({
-      message: 'Password changed successfully',
-    })
   } catch (error) {
     if (error instanceof AuthError) {
+      if (error.message === 'Current password is incorrect') {
+        try {
+          await recordFailedPasswordChange(userId, reservationId)
+        } catch (recordError) {
+          console.error('Failed to record password change attempt:', recordError)
+          await releasePasswordReservationSafely(reservationId)
+
+          return res.status(500).json({
+            message: 'Unable to process password change. Please try again.',
+          })
+        }
+      } else {
+        await releasePasswordReservationSafely(reservationId)
+      }
+
       return res.status(400).json({
         message: error.message,
       })
     }
+
+    await releasePasswordReservationSafely(reservationId)
 
     console.error('Change password error:', error)
 
@@ -288,6 +330,19 @@ export const changePassword = async (
       message: 'Unable to change password. Please try again.',
     })
   }
+
+  try {
+    await resetPasswordChangeAttempts(userId, reservationId)
+  } catch (error) {
+    console.error('Failed to reset password change attempts:', error)
+    await releasePasswordReservationSafely(reservationId)
+  }
+
+  res.clearCookie('token', clearCookieOptions)
+
+  return res.status(200).json({
+    message: 'Password changed successfully. Please log in again.',
+  })
 }
 
 export const logout = (
