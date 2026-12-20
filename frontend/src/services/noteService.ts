@@ -9,6 +9,7 @@ export type Note = {
   favourite: boolean
   pinned: boolean
   deleted: boolean
+  trashToken: string | null
 }
 
 export type NoteData = {
@@ -29,7 +30,13 @@ type ApiNote = {
   favourite: boolean
   pinned: boolean
   deleted: boolean
+  trash_token: string | null
   updated_at: string
+}
+
+type DeleteNoteResponse = {
+  message: string
+  trashToken: string
 }
 
 const getHeaders = () => ({
@@ -57,6 +64,7 @@ const mapNote = (note: ApiNote): Note => ({
   favourite: Boolean(note.favourite),
   pinned: Boolean(note.pinned),
   deleted: Boolean(note.deleted),
+  trashToken: note.trash_token ?? null,
 })
 
 export const getNotes = async (): Promise<Note[]> => {
@@ -130,7 +138,9 @@ export const togglePin = async (
   return handleResponse(response)
 }
 
-export const deleteNote = async (noteId: number) => {
+export const deleteNote = async (
+  noteId: number,
+): Promise<DeleteNoteResponse> => {
   const response = await fetch(`/api/notes/${noteId}`, {
     method: 'DELETE',
     credentials: 'include',
@@ -148,10 +158,15 @@ export const restoreNote = async (noteId: number) => {
   return handleResponse(response)
 }
 
-export const permanentlyDeleteNote = async (noteId: number) => {
+export const permanentlyDeleteNote = async (
+  noteId: number,
+  trashToken: string,
+) => {
   const response = await fetch(`/api/notes/${noteId}/permanent`, {
     method: 'DELETE',
+    headers: getHeaders(),
     credentials: 'include',
+    body: JSON.stringify({ trashToken }),
   })
 
   return handleResponse(response)

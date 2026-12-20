@@ -182,8 +182,8 @@ function Dashboard() {
 
         if (
           message.toLowerCase().includes('log in') ||
-          message.toLowerCase().includes('token') ||
-          message.toLowerCase().includes('unauthorized')
+          message.toLowerCase().includes('unauthorized') ||
+          message.toLowerCase().includes('session expired')
         ) {
           navigate('/login', { replace: true })
         }
@@ -262,12 +262,18 @@ function Dashboard() {
 
   const deleteNote = async (id: number) => {
     try {
-      await deleteNoteApi(id)
+      const result = await deleteNoteApi(id)
 
       setNotes((current) =>
         current.map((note) =>
           note.id === id
-            ? { ...note, deleted: true, favourite: false, pinned: false }
+            ? {
+                ...note,
+                deleted: true,
+                favourite: false,
+                pinned: false,
+                trashToken: result.trashToken,
+              }
             : note
         )
       )
@@ -286,7 +292,9 @@ function Dashboard() {
 
       setNotes((current) =>
         current.map((note) =>
-          note.id === id ? { ...note, deleted: false } : note
+          note.id === id
+            ? { ...note, deleted: false, trashToken: null }
+            : note
         )
       )
 
@@ -299,11 +307,20 @@ function Dashboard() {
   }
 
   const permanentlyDelete = async (id: number) => {
+    const note = notes.find((item) => item.id === id)
+
+    if (!note?.trashToken) {
+      setDashboardError(
+        'Trash token is missing. Please move the note to trash again.'
+      )
+      return
+    }
+
     try {
-      await permanentlyDeleteNote(id)
+      await permanentlyDeleteNote(id, note.trashToken)
 
       setNotes((current) =>
-        current.filter((note) => note.id !== id)
+        current.filter((item) => item.id !== id)
       )
 
       setOpenMenu(null)
@@ -727,7 +744,7 @@ function Dashboard() {
                         ? 'No favourite notes yet.'
                         : activeView === 'Pinned Notes'
                           ? 'No pinned notes yet.'
-                          : 'No notes yet? Let’s change that!'}
+                          : "No notes yet? Let's change that!"}
                   </h3>
 
                   <p>

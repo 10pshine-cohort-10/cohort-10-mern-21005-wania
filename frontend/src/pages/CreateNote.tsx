@@ -76,7 +76,12 @@ function CreateNote() {
   )
   const [pinned, setPinned] = useState(existingNote?.pinned || false)
   const [openMenu, setOpenMenu] = useState<ToolbarMenu>(null)
+
+  const [titleError, setTitleError] = useState('')
   const [notification, setNotification] = useState('')
+  const [notificationType, setNotificationType] = useState<
+    'error' | 'success'
+  >('error')
 
   useEffect(() => {
     if (editorRef.current) {
@@ -193,11 +198,11 @@ function CreateNote() {
   const removeHighlight = () => {
     if (!restoreSelection()) return
 
-      document.execCommand('styleWithCSS', false, 'true')
-      document.execCommand('hiliteColor', false, 'transparent')
-      document.execCommand('backColor', false, 'transparent')
+    document.execCommand('styleWithCSS', false, 'true')
+    document.execCommand('hiliteColor', false, 'transparent')
+    document.execCommand('backColor', false, 'transparent')
 
-      saveSelection()
+    saveSelection()
   }
 
   const toggleMenu = (menu: Exclude<ToolbarMenu, null>) => {
@@ -233,17 +238,38 @@ function CreateNote() {
 
   const saveNote = async () => {
     const editor = editorRef.current
-    const content = editor?.innerHTML || ''
+
     const textContent = editor?.innerText.trim() || ''
 
     const hasContent =
       textContent.length > 0 ||
       Boolean(editor?.querySelector('img, input[type="checkbox"]'))
 
+    setTitleError('')
+    setNotification('')
+
     if (!title.trim() && !hasContent) {
-      setNotification('Please write something to save.')
+      setNotificationType('error')
+      setNotification('Please enter something to save.')
       return
     }
+
+    if (!title.trim()) {
+      setTitleError('Please enter a title.')
+      return
+    }
+
+    editor?.querySelectorAll<HTMLInputElement>(
+      'input[type="checkbox"]'
+    ).forEach((checkbox) => {
+      if (checkbox.checked) {
+        checkbox.setAttribute('checked', 'checked')
+      } else {
+        checkbox.removeAttribute('checked')
+      }
+    })
+
+    const content = editor?.innerHTML || ''
 
     const noteData = {
       title: title.trim(),
@@ -268,8 +294,14 @@ function CreateNote() {
         }
       }
 
-      navigate('/dashboard')
+      setNotificationType('success')
+      setNotification('Note saved successfully!')
+
+      window.setTimeout(() => {
+        navigate('/dashboard')
+      }, 1000)
     } catch (error) {
+      setNotificationType('error')
       setNotification(
         error instanceof Error
           ? error.message
@@ -282,7 +314,10 @@ function CreateNote() {
     <main className="create-note-page">
       <div className="create-note-container">
         {notification && (
-          <div className="note-notification" role="alert">
+          <div
+            className={`note-notification ${notificationType}`}
+            role="alert"
+          >
             {notification}
           </div>
         )}
@@ -308,8 +343,17 @@ function CreateNote() {
           type="text"
           placeholder="Enter note title..."
           value={title}
-          onChange={(event) => setTitle(event.target.value)}
+          onChange={(event) => {
+            setTitle(event.target.value)
+            setTitleError('')
+          }}
         />
+
+        {titleError && (
+          <p className="title-error" role="alert">
+            {titleError}
+          </p>
+        )}
 
         <div className="note-details-row">
           <div className="tag-options">

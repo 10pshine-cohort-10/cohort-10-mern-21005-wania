@@ -1,17 +1,37 @@
+import { useEffect, useState } from 'react'
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import AuthLayout from './components/AuthLayout'
 import Login from './pages/Login'
 import Signup from './pages/Signup'
 import Dashboard from './pages/Dashboard'
 import CreateNote from './pages/CreateNote'
+import { getCurrentUser } from './services/authService'
 import './App.css'
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
-  return localStorage.getItem('token') ? (
-    children
-  ) : (
-    <Navigate to="/login" replace />
-  )
+  const [isAuthenticated, setIsAuthenticated] = useState<boolean | null>(null)
+
+  useEffect(() => {
+    let isActive = true
+
+    getCurrentUser()
+      .then(() => {
+        if (isActive) setIsAuthenticated(true)
+      })
+      .catch(() => {
+        if (isActive) setIsAuthenticated(false)
+      })
+
+    return () => {
+      isActive = false
+    }
+  }, [])
+
+  if (isAuthenticated === null) {
+    return <div>Checking session...</div>
+  }
+
+  return isAuthenticated ? children : <Navigate to="/login" replace />
 }
 
 function App() {
