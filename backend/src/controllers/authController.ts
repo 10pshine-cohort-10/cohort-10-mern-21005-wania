@@ -321,6 +321,8 @@ export const changePassword = async (
       })
     }
 
+    await releasePasswordReservationSafely(reservationId)
+
     console.error('Change password error:', error)
 
     return res.status(500).json({

@@ -1,6 +1,7 @@
 # Backend Setup
 
 ## Technologies
+
 - Node.js
 - Express.js
 - TypeScript
@@ -13,27 +14,19 @@
 
 1. Create a database named `notes_app` in MySQL.
 2. Open MySQL Workbench and connect to your MySQL server.
-3. Select `notes_app` from the SCHEMAS panel.
-4. Open and run `database/schema.sql` to create all required tables.
+3. Select the `notes_app` database.
+4. Run the SQL migration files in the following order:
 
-### Existing Database Migration
+   - `001_create_tables.sql`
+   - `002_add_password_change_attempts.sql`
+   - `003_add_trash_token.sql`
+   - `004_improve_password_change_reservations.sql`
 
-If you already have a database, check its tables and columns before running migrations.
+**Important:** Run each migration only once. Migration `004` adds the password-change reservation fields and backfills missing Trash tokens for existing deleted notes. Do not run it again if it has already been applied.
 
-- If the `notes` table does not exist, run `database/schema.sql` to create it. Do not run migration 001 afterward.
-- If the `notes` table already exists with the original fields, run `001_add_note_fields.sql`.
-- If an earlier version of migration 001 was applied without the `trash_token` column, run `003_add_trash_token.sql`.
-- Run `002_add_auth_security_fields.sql` if the authentication security fields and tables are missing.
+## Database Tables
 
-The project includes:
-
-- `001_add_note_fields.sql`: Adds note-related fields, including tags, colours, paper styles, favourites, pins, Trash status, and Trash tokens.
-- `002_add_auth_security_fields.sql`: Adds the `token_version` field and creates password-change attempt tables.
-- `003_add_trash_token.sql`: Adds the `trash_token` column to databases that are missing it.
-
-Run each migration only when its required changes are missing. Do not run the same migration twice.
-
-### Database Tables
+The application uses the following tables:
 
 - `users`
 - `login_attempts`
@@ -42,33 +35,34 @@ Run each migration only when its required changes are missing. Do not run the sa
 - `password_change_attempt_reservations`
 - `notes`
 
-Each note belongs to a user through `user_id`.
+## Environment Variables
 
-## Environment Configuration
-
-1. Create a `.env` file in the `backend` folder.
-2. Add the following environment variables:
+Create a `.env` file in the backend directory and add the following variables:
 
 ```env
 PORT=5000
+
 DB_HOST=localhost
 DB_USER=root
 DB_PASSWORD=your_mysql_password
 DB_NAME=notes_app
+
 JWT_SECRET=your_secret_key
 ```
 
-3. Update the values according to your local MySQL configuration.
-4. Use a strong, private value for `JWT_SECRET`.
-5. Never commit your `.env` file to Git. Use `.env.example` as a reference.
+Replace `your_mysql_password` and `your_secret_key` with your actual values.
 
-## Install Dependencies
+For production, use HTTPS and configure `NODE_ENV=production` so the authentication cookie uses the secure setting.
+
+## Installation
+
+Install the project dependencies:
 
 ```bash
 npm install
 ```
 
-## Run Backend
+## Run the Backend
 
 Start the development server:
 
@@ -76,13 +70,15 @@ Start the development server:
 npm run dev
 ```
 
-The backend runs at:
+The backend will run at:
 
-`http://localhost:5000`
+```text
+http://localhost:5000
+```
 
-## Build Backend
+## Build
 
-To check TypeScript compilation:
+To compile the TypeScript code:
 
 ```bash
 npm run build
@@ -90,140 +86,101 @@ npm run build
 
 ## API Endpoints
 
-Base URL: `http://localhost:5000`
-
 ### Authentication
 
 | Method | Endpoint | Description |
 |---|---|---|
 | POST | `/api/auth/signup` | Register a new user |
-| POST | `/api/auth/login` | Log in |
-| GET | `/api/auth/me` | Get the authenticated user |
-| PATCH | `/api/auth/change-password` | Change password |
-| POST | `/api/auth/logout` | Log out |
+| POST | `/api/auth/login` | Log in a user |
+| GET | `/api/auth/me` | Get the currently authenticated user |
+| POST | `/api/auth/change-password` | Change the user's password |
+| POST | `/api/auth/logout` | Log out the user |
 
 ### Notes
 
 | Method | Endpoint | Description |
 |---|---|---|
 | POST | `/api/notes` | Create a note |
-| GET | `/api/notes` | Get user's notes |
-| GET | `/api/notes/trash` | Get deleted notes |
+| GET | `/api/notes` | Get the user's notes |
+| GET | `/api/notes/trash` | Get trashed notes |
 | PUT | `/api/notes/:id` | Update a note |
-| PATCH | `/api/notes/:id/favourite` | Update favourite status |
-| PATCH | `/api/notes/:id/pin` | Update pin status |
-| PATCH | `/api/notes/:id/restore` | Restore a note |
+| PATCH | `/api/notes/:id/favourite` | Favourite or unfavourite a note |
+| PATCH | `/api/notes/:id/pin` | Pin or unpin a note |
+| POST | `/api/notes/:id/restore` | Restore a trashed note |
 | DELETE | `/api/notes/:id` | Move a note to Trash |
 | DELETE | `/api/notes/:id/permanent` | Permanently delete a note |
 
+Protected endpoints require an authenticated user.
+
 ## Note Request Body
 
-The create and update endpoints require all five fields:
-
-- `title` (string)
-- `content` (string)
-- `tag` (string)
-- `color` (string)
-- `paperStyle` (string)
-
-Example request body for creating or updating a note:
+A note can contain the following fields:
 
 ```json
 {
-  "title": "Study Notes",
-  "content": "Important points for revision",
+  "title": "My Note",
+  "content": "Write your note here",
   "tag": "Study",
-  "color": "white",
-  "paperStyle": "Plain"
+  "color": "#FFFFFF",
+  "paperStyle": "plain"
 }
 ```
 
-Use `paperStyle` in the request body. The database column is named `paper_style`.
-
-### Favourite Request
-
-```json
-{
-  "favourite": true
-}
-```
-
-### Pin Request
-
-```json
-{
-  "pinned": true
-}
-```
-
-Both values must be booleans (`true` or `false`).
-
-### Restore Request
-
-```json
-{
-  "trashToken": "your-trash-token"
-}
-```
-
-A valid Trash token is required to restore a note. This ensures that an older restore request cannot affect a newer Trash entry.
-
-### Permanent Delete Request
-
-```json
-{
-  "trashToken": "your-trash-token"
-}
-```
-
-A valid Trash token is required to permanently delete a note.
+The `paperStyle` field controls the note's paper appearance.
 
 ## Authentication and Security
 
-- JWT is stored in an HTTP-only cookie by the backend.
-- Protected routes authenticate users through the cookie.
+- JWT authentication is handled through an HTTP-only cookie.
+- Protected routes verify the authentication cookie.
 - Logout clears the authentication cookie.
 - Passwords are hashed using bcryptjs.
-- Password changes invalidate existing sessions using `token_version`.
-- Login and password-change attempts are protected by attempt limits.
-- Notes are linked to authenticated users.
-- Users can only access and manage their own notes.
+- Password changes increment the user's `token_version`, invalidating existing sessions.
+- Login and password-change attempts are limited to help prevent repeated unauthorized attempts.
+- Users can access and modify only their own notes.
+- Password-change reservations are tracked to handle concurrent requests safely.
 
-**Frontend integration:** The frontend must send requests with `credentials: 'include'` and use `/api/auth/me` to check the authenticated session. The frontend cookie-authentication migration is handled separately.
+## Frontend Integration
+
+The frontend communicates with the backend using HTTP requests.
+
+For authenticated API requests, include:
+
+```typescript
+credentials: 'include'
+```
+
+This allows the browser to send the HTTP-only authentication cookie with requests.
+
+To check the current user's authentication status, use:
+
+```text
+GET /api/auth/me
+```
+
+The frontend should rely on the backend response to determine whether a user is authenticated. The JWT is stored in an HTTP-only cookie and is not accessed directly through frontend JavaScript.
 
 ## Trash Management
 
-- Moving a note to Trash generates a unique `trash_token`.
-- Restoring a note requires the matching Trash token and clears it after successful restoration.
-- Moving the same note to Trash again generates a new token.
-- Permanent deletion requires the matching `trashToken`.
-- An old token cannot restore or permanently delete a newer Trash entry.
+- Deleting a note moves it to Trash.
+- Trashed notes can be restored.
+- Notes can also be permanently deleted.
+- A `trashToken` is required when restoring or permanently deleting a trashed note.
+- Existing deleted notes receive tokens through the database migration.
 
 ## Note Data
 
-Each note supports:
+Notes support:
 
-- Title
-- Rich-text content
-- Tag
-- Colour
-- Paper style
+- Title and content
+- Tags
+- Note colors
+- Paper styles
 - Favourite status
 - Pin status
-- Trash status
-- Created and updated timestamps
+- Trash and restore functionality
 
 ## API Testing
 
-API endpoints can be tested using Postman.
+You can test the backend endpoints using Postman or another API testing tool.
 
-Testing areas include:
-
-- User registration and login
-- Cookie-based authentication
-- Password changes and session invalidation
-- Note creation, retrieval, and updates
-- Favourite and pin functionality
-- Moving notes to Trash and restoring them
-- Permanent deletion and Trash token validation
-- User-specific note access
+Make sure the backend server is running and the MySQL database is connected before testing.

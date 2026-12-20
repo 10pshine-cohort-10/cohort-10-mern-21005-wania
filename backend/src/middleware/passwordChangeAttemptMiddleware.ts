@@ -10,6 +10,16 @@ type PasswordAttemptRow = RowDataPacket & {
   blocked_until: number | null
 }
 
+type UserTokenVersionRow = RowDataPacket & {
+  token_version: number
+}
+
+type ReservationRow = RowDataPacket & {
+  reservation_id: string
+  credential_version: number
+  failed_at: number | null
+}
+
 type ReservationCountRow = RowDataPacket & {
   active_count: number
 }
@@ -67,6 +77,93 @@ const withTransaction = async <T>(
   throw new Error('Transaction failed after multiple attempts')
 }
 
+const settleFailedReservations = async (
+  connection: PoolConnection,
+  userId: number,
+  now: number,
+  attempt: PasswordAttemptRow,
+  tokenVersion: number,
+) => {
+  let failedAttempts = Number(attempt.failed_attempts)
+  let firstAttemptAt = Number(attempt.first_attempt_at)
+
+  let blockedUntil = attempt.blocked_until === null
+    ? null
+    : Number(attempt.blocked_until)
+
+  if (
+    (blockedUntil !== null && now >= blockedUntil) ||
+    (blockedUntil === null &&
+      now - firstAttemptAt >= ATTEMPT_WINDOW)
+  ) {
+    failedAttempts = 0
+    firstAttemptAt = now
+    blockedUntil = null
+  }
+
+  await connection.execute(
+    `UPDATE password_change_attempt_reservations
+     SET status = 'failed',
+         failed_at = ?
+     WHERE user_id = ?
+       AND status = 'pending'
+       AND expires_at <= ?`,
+    [now, userId, now],
+  )
+
+  const [reservations] =
+    await connection.execute<ReservationRow[]>(
+      `SELECT reservation_id, credential_version, failed_at
+       FROM password_change_attempt_reservations
+       WHERE user_id = ?
+         AND status = 'failed'
+       FOR UPDATE`,
+      [userId],
+    )
+
+  for (const reservation of reservations) {
+    const failureTime = reservation.failed_at === null
+      ? null
+      : Number(reservation.failed_at)
+
+    const isWithinWindow =
+      failureTime !== null &&
+      now - failureTime < ATTEMPT_WINDOW
+
+    if (
+      Number(reservation.credential_version) === tokenVersion &&
+      isWithinWindow
+    ) {
+      failedAttempts += 1
+
+      blockedUntil = failedAttempts >= MAX_ATTEMPTS
+        ? now + BLOCK_DURATION
+        : null
+    }
+
+    await connection.execute(
+      `DELETE FROM password_change_attempt_reservations
+       WHERE reservation_id = ?`,
+      [reservation.reservation_id],
+    )
+  }
+
+  await connection.execute(
+    `UPDATE password_change_attempts
+     SET failed_attempts = ?,
+         first_attempt_at = ?,
+         blocked_until = ?
+     WHERE user_id = ?`,
+    [failedAttempts, firstAttemptAt, blockedUntil, userId],
+  )
+
+  return {
+    failedAttempts,
+    firstAttemptAt,
+    blockedUntil,
+  }
+}
+
 export const checkPasswordChangeAttempts = async (
   req: Request,
   res: Response<unknown, PasswordChangeReservationLocals>,
@@ -85,58 +182,64 @@ export const checkPasswordChangeAttempts = async (
         [userId, now],
       )
 
-      const [rows] = await connection.execute<PasswordAttemptRow[]>(
-        `SELECT failed_attempts, first_attempt_at, blocked_until
-         FROM password_change_attempts
-         WHERE user_id = ?
-         FOR UPDATE`,
-        [userId],
-      )
-
-      const attempt = rows[0]
-      let failedAttempts = Number(attempt.failed_attempts)
-
-      const firstAttemptAt = Number(attempt.first_attempt_at)
-      const blockedUntil = attempt.blocked_until === null
-        ? null
-        : Number(attempt.blocked_until)
-
-      if (
-        (blockedUntil !== null && now >= blockedUntil) ||
-        (blockedUntil === null &&
-          now - firstAttemptAt >= ATTEMPT_WINDOW)
-      ) {
-        failedAttempts = 0
-
-        await connection.execute(
-          `UPDATE password_change_attempts
-           SET failed_attempts = 0,
-               first_attempt_at = ?,
-               blocked_until = NULL
-           WHERE user_id = ?`,
-          [now, userId],
+      const [attemptRows] =
+        await connection.execute<PasswordAttemptRow[]>(
+          `SELECT failed_attempts, first_attempt_at, blocked_until
+           FROM password_change_attempts
+           WHERE user_id = ?
+           FOR UPDATE`,
+          [userId],
         )
-      } else if (blockedUntil !== null && now < blockedUntil) {
-        return null
+
+      const attempt = attemptRows[0]
+
+      if (!attempt) {
+        throw new Error('Password attempt record not found')
       }
 
-      await connection.execute(
-        `DELETE FROM password_change_attempt_reservations
-         WHERE user_id = ? AND expires_at <= ?`,
-        [userId, now],
+      const [userRows] =
+        await connection.execute<UserTokenVersionRow[]>(
+          `SELECT token_version
+           FROM users
+           WHERE id = ?
+           FOR UPDATE`,
+          [userId],
+        )
+
+      const user = userRows[0]
+
+      if (!user) {
+        throw new Error('User not found')
+      }
+
+      const result = await settleFailedReservations(
+        connection,
+        userId,
+        now,
+        attempt,
+        Number(user.token_version),
       )
+
+      if (
+        result.blockedUntil !== null &&
+        now < result.blockedUntil
+      ) {
+        return null
+      }
 
       const [countRows] =
         await connection.execute<ReservationCountRow[]>(
           `SELECT COUNT(*) AS active_count
            FROM password_change_attempt_reservations
-           WHERE user_id = ?`,
-          [userId],
+           WHERE user_id = ?
+             AND status = 'pending'
+             AND expires_at > ?`,
+          [userId, now],
         )
 
       const activeCount = Number(countRows[0].active_count)
 
-      if (failedAttempts + activeCount >= MAX_ATTEMPTS) {
+      if (result.failedAttempts + activeCount >= MAX_ATTEMPTS) {
         return null
       }
 
@@ -144,9 +247,14 @@ export const checkPasswordChangeAttempts = async (
 
       await connection.execute(
         `INSERT INTO password_change_attempt_reservations
-         (reservation_id, user_id, expires_at)
-         VALUES (?, ?, ?)`,
-        [newReservationId, userId, now + RESERVATION_DURATION],
+         (reservation_id, user_id, expires_at, credential_version, status)
+         VALUES (?, ?, ?, ?, 'pending')`,
+        [
+          newReservationId,
+          userId,
+          now + RESERVATION_DURATION,
+          Number(user.token_version),
+        ],
       )
 
       return newReservationId
@@ -169,15 +277,12 @@ export const checkPasswordChangeAttempts = async (
 export const releasePasswordChangeReservation = async (
   reservationId: string,
 ) => {
-  try {
-    await db.execute(
-      `DELETE FROM password_change_attempt_reservations
-       WHERE reservation_id = ?`,
-      [reservationId],
-    )
-  } catch (error) {
-    throw error
-  }
+  await db.execute(
+    `DELETE FROM password_change_attempt_reservations
+     WHERE reservation_id = ?
+       AND status = 'pending'`,
+    [reservationId],
+  )
 }
 
 export const recordFailedPasswordChange = async (
@@ -187,81 +292,56 @@ export const recordFailedPasswordChange = async (
   await withTransaction(async (connection) => {
     const now = Date.now()
 
-    const [rows] = await connection.execute<PasswordAttemptRow[]>(
-      `SELECT failed_attempts, first_attempt_at, blocked_until
-       FROM password_change_attempts
-       WHERE user_id = ?
-       FOR UPDATE`,
-      [userId],
+    await connection.execute(
+      `UPDATE password_change_attempt_reservations
+       SET status = 'failed',
+           failed_at = ?
+       WHERE reservation_id = ?
+         AND user_id = ?
+         AND status = 'pending'`,
+      [now, reservationId, userId],
     )
+  })
 
-    const attempt = rows[0]
+  await withTransaction(async (connection) => {
+    const now = Date.now()
+
+    const [attemptRows] =
+      await connection.execute<PasswordAttemptRow[]>(
+        `SELECT failed_attempts, first_attempt_at, blocked_until
+         FROM password_change_attempts
+         WHERE user_id = ?
+         FOR UPDATE`,
+        [userId],
+      )
+
+    const attempt = attemptRows[0]
 
     if (!attempt) {
       throw new Error('Password attempt record not found')
     }
 
-    let failedAttempts = Number(attempt.failed_attempts)
-    let firstAttemptAt = Number(attempt.first_attempt_at)
+    const [userRows] =
+      await connection.execute<UserTokenVersionRow[]>(
+        `SELECT token_version
+         FROM users
+         WHERE id = ?
+         FOR UPDATE`,
+        [userId],
+      )
 
-    const blockedUntil = attempt.blocked_until === null
-      ? null
-      : Number(attempt.blocked_until)
+    const user = userRows[0]
 
-    if (
-      (blockedUntil !== null && now >= blockedUntil) ||
-      (blockedUntil === null &&
-        now - firstAttemptAt >= ATTEMPT_WINDOW)
-    ) {
-      failedAttempts = 0
-      firstAttemptAt = now
+    if (!user) {
+      throw new Error('User not found')
     }
 
-    failedAttempts += 1
-
-    const newBlockedUntil = failedAttempts >= MAX_ATTEMPTS
-      ? now + BLOCK_DURATION
-      : null
-
-    await connection.execute(
-      `UPDATE password_change_attempts
-       SET failed_attempts = ?,
-           first_attempt_at = ?,
-           blocked_until = ?
-       WHERE user_id = ?`,
-      [failedAttempts, firstAttemptAt, newBlockedUntil, userId],
+    await settleFailedReservations(
+      connection,
+      userId,
+      now,
+      attempt,
+      Number(user.token_version),
     )
   })
-
-  await db.execute(
-    `DELETE FROM password_change_attempt_reservations
-     WHERE reservation_id = ?`,
-    [reservationId],
-  )
-}
-
-export const resetPasswordChangeAttempts = async (
-  userId: number,
-  reservationId: string,
-) => {
-  try {
-    await withTransaction(async (connection) => {
-      await connection.execute(
-        `UPDATE password_change_attempts
-         SET failed_attempts = 0,
-             first_attempt_at = ?,
-             blocked_until = NULL
-         WHERE user_id = ?`,
-        [Date.now(), userId],
-      )
-
-      await connection.execute(
-        `DELETE FROM password_change_attempt_reservations
-         WHERE reservation_id = ?`,
-        [reservationId],
-      )
-    })
-  } catch (error) {
-    throw error
-  }
 }

@@ -1,6 +1,7 @@
 import bcrypt from 'bcryptjs'
 import jwt from 'jsonwebtoken'
 import { RowDataPacket, ResultSetHeader } from 'mysql2'
+import type { PoolConnection } from 'mysql2/promise'
 import db from '../config/database'
 import JWT_SECRET from '../config/jwtConfig'
 
@@ -144,7 +145,7 @@ export const changePassword = async (
   newPassword: string,
   reservationId: string,
 ) => {
-  let connection
+  let connection: PoolConnection | undefined
 
   try {
     if (isPasswordTooLong(currentPassword) || isPasswordTooLong(newPassword)) {
@@ -210,8 +211,12 @@ export const changePassword = async (
 
     const [reservation] = await connection.execute<ResultSetHeader>(
       `DELETE FROM password_change_attempt_reservations
-       WHERE reservation_id = ? AND user_id = ?`,
-      [reservationId, userId],
+       WHERE reservation_id = ?
+         AND user_id = ?
+         AND credential_version = ?
+         AND status = 'pending'
+         AND expires_at > ?`,
+      [reservationId, userId, currentUser.token_version, Date.now()],
     )
 
     if (reservation.affectedRows === 0) {
