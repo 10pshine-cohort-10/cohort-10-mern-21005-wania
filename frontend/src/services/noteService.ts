@@ -149,10 +149,15 @@ export const deleteNote = async (
   return handleResponse(response)
 }
 
-export const restoreNote = async (noteId: number) => {
+export const restoreNote = async (
+  noteId: number,
+  trashToken: string,
+) => {
   const response = await fetch(`/api/notes/${noteId}/restore`, {
     method: 'PATCH',
+    headers: getHeaders(),
     credentials: 'include',
+    body: JSON.stringify({ trashToken }),
   })
 
   return handleResponse(response)

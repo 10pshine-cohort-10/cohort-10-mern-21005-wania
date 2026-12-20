@@ -287,14 +287,23 @@ function Dashboard() {
   }
 
   const restoreNote = async (id: number) => {
+    const note = notes.find((item) => item.id === id)
+
+    if (!note?.trashToken) {
+      setDashboardError(
+        'Trash token is missing. Please move the note to trash again.'
+      )
+      return
+    }
+
     try {
-      await restoreNoteApi(id)
+      await restoreNoteApi(id, note.trashToken)
 
       setNotes((current) =>
-        current.map((note) =>
-          note.id === id
-            ? { ...note, deleted: false, trashToken: null }
-            : note
+        current.map((item) =>
+          item.id === id
+            ? { ...item, deleted: false, trashToken: null }
+            : item
         )
       )
 
