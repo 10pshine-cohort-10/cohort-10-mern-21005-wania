@@ -13,7 +13,6 @@ import {
 } from '../middleware/loginAttemptMiddleware'
 import {
   recordFailedPasswordChange,
-  resetPasswordChangeAttempts,
   releasePasswordChangeReservation,
   PasswordChangeReservationLocals,
 } from '../middleware/passwordChangeAttemptMiddleware'
@@ -299,6 +298,7 @@ export const changePassword = async (
       userId,
       currentPassword,
       newPassword,
+      reservationId,
     )
   } catch (error) {
     if (error instanceof AuthError) {
@@ -307,7 +307,6 @@ export const changePassword = async (
           await recordFailedPasswordChange(userId, reservationId)
         } catch (recordError) {
           console.error('Failed to record password change attempt:', recordError)
-          await releasePasswordReservationSafely(reservationId)
 
           return res.status(500).json({
             message: 'Unable to process password change. Please try again.',
@@ -322,20 +321,11 @@ export const changePassword = async (
       })
     }
 
-    await releasePasswordReservationSafely(reservationId)
-
     console.error('Change password error:', error)
 
     return res.status(500).json({
       message: 'Unable to change password. Please try again.',
     })
-  }
-
-  try {
-    await resetPasswordChangeAttempts(userId, reservationId)
-  } catch (error) {
-    console.error('Failed to reset password change attempts:', error)
-    await releasePasswordReservationSafely(reservationId)
   }
 
   res.clearCookie('token', clearCookieOptions)

@@ -142,14 +142,17 @@ export const changePassword = async (
   userId: number,
   currentPassword: string,
   newPassword: string,
+  reservationId: string,
 ) => {
+  let connection
+
   try {
     if (isPasswordTooLong(currentPassword) || isPasswordTooLong(newPassword)) {
       throw new AuthError('Password must not exceed 72 bytes')
     }
 
     const [users] = await db.execute<UserRow[]>(
-      'SELECT id, password, token_version FROM users WHERE id = ?',
+      'SELECT id, name, email, password, token_version FROM users WHERE id = ?',
       [userId],
     )
 
@@ -174,7 +177,48 @@ export const changePassword = async (
 
     const hashedPassword = await bcrypt.hash(newPassword, 10)
 
-    const [result] = await db.execute<ResultSetHeader>(
+    connection = await db.getConnection()
+    await connection.beginTransaction()
+
+    await connection.execute(
+      `SELECT user_id
+       FROM password_change_attempts
+       WHERE user_id = ?
+       FOR UPDATE`,
+      [userId],
+    )
+
+    const [currentUsers] = await connection.execute<UserRow[]>(
+      `SELECT id, name, email, password, token_version
+       FROM users
+       WHERE id = ?
+       FOR UPDATE`,
+      [userId],
+    )
+
+    const currentUser = currentUsers[0]
+
+    if (
+      !currentUser ||
+      currentUser.password !== user.password ||
+      currentUser.token_version !== user.token_version
+    ) {
+      throw new AuthError(
+        'Password was changed by another request. Please log in again.',
+      )
+    }
+
+    const [reservation] = await connection.execute<ResultSetHeader>(
+      `DELETE FROM password_change_attempt_reservations
+       WHERE reservation_id = ? AND user_id = ?`,
+      [reservationId, userId],
+    )
+
+    if (reservation.affectedRows === 0) {
+      throw new Error('Password change reservation is no longer valid')
+    }
+
+    const [result] = await connection.execute<ResultSetHeader>(
       `UPDATE users
        SET password = ?, token_version = token_version + 1
        WHERE id = ? AND password = ? AND token_version = ?`,
@@ -186,9 +230,23 @@ export const changePassword = async (
         'Password was changed by another request. Please log in again.',
       )
     }
+
+    await connection.execute(
+      `UPDATE password_change_attempts
+       SET failed_attempts = 0,
+           first_attempt_at = ?,
+           blocked_until = NULL
+       WHERE user_id = ?`,
+      [Date.now(), userId],
+    )
+
+    await connection.commit()
   } catch (error) {
-    if (error instanceof AuthError) {
-      throw error
+    if (connection) {
+      try {
+        await connection.rollback()
+      } catch {
+      }
     }
 
     if (error instanceof Error) {
@@ -196,6 +254,8 @@ export const changePassword = async (
     }
 
     throw new Error('Password change failed')
+  } finally {
+    connection?.release()
   }
 }
 

@@ -26,18 +26,26 @@ export const authenticateToken = async (
     })
   }
 
+  let decoded: TokenPayload
+
   try {
-    const decoded = jwt.verify(token, JWT_SECRET) as TokenPayload
+    decoded = jwt.verify(token, JWT_SECRET) as TokenPayload
+  } catch {
+    return res.status(401).json({
+      message: 'Invalid or expired token',
+    })
+  }
 
-    if (
-      typeof decoded.userId !== 'number' ||
-      typeof decoded.tokenVersion !== 'number'
-    ) {
-      return res.status(401).json({
-        message: 'Invalid or expired token',
-      })
-    }
+  if (
+    typeof decoded.userId !== 'number' ||
+    typeof decoded.tokenVersion !== 'number'
+  ) {
+    return res.status(401).json({
+      message: 'Invalid or expired token',
+    })
+  }
 
+  try {
     const [users] = await db.execute<TokenVersionRow[]>(
       'SELECT token_version FROM users WHERE id = ?',
       [decoded.userId],
@@ -54,9 +62,7 @@ export const authenticateToken = async (
     req.userId = decoded.userId
 
     return next()
-  } catch {
-    return res.status(401).json({
-      message: 'Invalid or expired token',
-    })
+  } catch (error) {
+    return next(error)
   }
 }

@@ -207,17 +207,28 @@ export const deleteNote = async (
 }
 
 export const restoreNote = async (
-  req: Request<{ id: string }>,
+  req: Request<{ id: string }, unknown, TrashBody>,
   res: Response,
 ) => {
+  const { trashToken } = req.body ?? {}
+
+  if (typeof trashToken !== 'string' || !trashToken.trim()) {
+    return res.status(400).json({
+      message: 'A valid trash token is required',
+    })
+  }
+
   try {
     const affectedRows = await noteService.restoreNote(
       req.userId!,
       Number(req.params.id),
+      trashToken,
     )
 
     if (!affectedRows) {
-      return res.status(404).json({ message: 'Note not found' })
+      return res.status(404).json({
+        message: 'Note not found or Trash entry has changed',
+      })
     }
 
     return res.status(200).json({

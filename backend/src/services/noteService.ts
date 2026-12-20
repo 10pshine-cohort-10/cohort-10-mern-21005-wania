@@ -172,13 +172,20 @@ export const deleteNote = async (userId: number, noteId: number) => {
   }
 }
 
-export const restoreNote = async (userId: number, noteId: number) => {
+export const restoreNote = async (
+  userId: number,
+  noteId: number,
+  trashToken: string,
+) => {
   try {
     const [result] = await db.execute<ResultSetHeader>(
       `UPDATE notes
        SET deleted = FALSE, trash_token = NULL
-       WHERE id = ? AND user_id = ? AND deleted = TRUE`,
-      [noteId, userId],
+       WHERE id = ?
+         AND user_id = ?
+         AND deleted = TRUE
+         AND trash_token = ?`,
+      [noteId, userId, trashToken],
     )
 
     return result.affectedRows

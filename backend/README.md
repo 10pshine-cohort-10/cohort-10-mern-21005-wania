@@ -18,14 +18,20 @@
 
 ### Existing Database Migration
 
-If you already have a database, check whether it contains the required fields and tables before running migrations.
+If you already have a database, check its tables and columns before running migrations.
+
+- If the `notes` table does not exist, run `database/schema.sql` to create it. Do not run migration 001 afterward.
+- If the `notes` table already exists with the original fields, run `001_add_note_fields.sql`.
+- If an earlier version of migration 001 was applied without the `trash_token` column, run `003_add_trash_token.sql`.
+- Run `002_add_auth_security_fields.sql` if the authentication security fields and tables are missing.
 
 The project includes:
 
 - `001_add_note_fields.sql`: Adds note-related fields, including tags, colours, paper styles, favourites, pins, Trash status, and Trash tokens.
 - `002_add_auth_security_fields.sql`: Adds the `token_version` field and creates password-change attempt tables.
+- `003_add_trash_token.sql`: Adds the `trash_token` column to databases that are missing it.
 
-Run migrations only when the required changes are missing. Do not run the same migration twice.
+Run each migration only when its required changes are missing. Do not run the same migration twice.
 
 ### Database Tables
 
@@ -152,6 +158,16 @@ Use `paperStyle` in the request body. The database column is named `paper_style`
 
 Both values must be booleans (`true` or `false`).
 
+### Restore Request
+
+```json
+{
+  "trashToken": "your-trash-token"
+}
+```
+
+A valid Trash token is required to restore a note. This ensures that an older restore request cannot affect a newer Trash entry.
+
 ### Permanent Delete Request
 
 ```json
@@ -178,10 +194,10 @@ A valid Trash token is required to permanently delete a note.
 ## Trash Management
 
 - Moving a note to Trash generates a unique `trash_token`.
-- Restoring a note clears its Trash token.
+- Restoring a note requires the matching Trash token and clears it after successful restoration.
 - Moving the same note to Trash again generates a new token.
 - Permanent deletion requires the matching `trashToken`.
-- An old token cannot permanently delete a newer Trash entry.
+- An old token cannot restore or permanently delete a newer Trash entry.
 
 ## Note Data
 

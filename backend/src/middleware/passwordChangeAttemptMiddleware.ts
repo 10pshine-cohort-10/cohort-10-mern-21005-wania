@@ -14,6 +14,11 @@ type ReservationCountRow = RowDataPacket & {
   active_count: number
 }
 
+type DatabaseError = {
+  code?: string
+  errno?: number
+}
+
 export type PasswordChangeReservationLocals = {
   passwordChangeReservationId?: string
 }
@@ -22,25 +27,44 @@ const MAX_ATTEMPTS = 5
 const ATTEMPT_WINDOW = 15 * 60 * 1000
 const BLOCK_DURATION = 15 * 60 * 1000
 const RESERVATION_DURATION = 5 * 60 * 1000
+const MAX_TRANSACTION_RETRIES = 3
 
 const withTransaction = async <T>(
   operation: (connection: PoolConnection) => Promise<T>,
 ): Promise<T> => {
-  const connection = await db.getConnection()
+  for (let attempt = 1; attempt <= MAX_TRANSACTION_RETRIES; attempt++) {
+    let connection: PoolConnection | undefined
 
-  try {
-    await connection.beginTransaction()
+    try {
+      connection = await db.getConnection()
+      await connection.beginTransaction()
 
-    const result = await operation(connection)
+      const result = await operation(connection)
 
-    await connection.commit()
-    return result
-  } catch (error) {
-    await connection.rollback()
-    throw error
-  } finally {
-    connection.release()
+      await connection.commit()
+      return result
+    } catch (error) {
+      if (connection) {
+        try {
+          await connection.rollback()
+        } catch {
+        }
+      }
+
+      const databaseError = error as DatabaseError
+      const isDeadlock =
+        databaseError.code === 'ER_LOCK_DEADLOCK' ||
+        databaseError.errno === 1213
+
+      if (!isDeadlock || attempt === MAX_TRANSACTION_RETRIES) {
+        throw error
+      }
+    } finally {
+      connection?.release()
+    }
   }
+
+  throw new Error('Transaction failed after multiple attempts')
 }
 
 export const checkPasswordChangeAttempts = async (
@@ -145,11 +169,15 @@ export const checkPasswordChangeAttempts = async (
 export const releasePasswordChangeReservation = async (
   reservationId: string,
 ) => {
-  await db.execute(
-    `DELETE FROM password_change_attempt_reservations
-     WHERE reservation_id = ?`,
-    [reservationId],
-  )
+  try {
+    await db.execute(
+      `DELETE FROM password_change_attempt_reservations
+       WHERE reservation_id = ?`,
+      [reservationId],
+    )
+  } catch (error) {
+    throw error
+  }
 }
 
 export const recordFailedPasswordChange = async (
@@ -203,33 +231,37 @@ export const recordFailedPasswordChange = async (
        WHERE user_id = ?`,
       [failedAttempts, firstAttemptAt, newBlockedUntil, userId],
     )
-
-    await connection.execute(
-      `DELETE FROM password_change_attempt_reservations
-       WHERE reservation_id = ?`,
-      [reservationId],
-    )
   })
+
+  await db.execute(
+    `DELETE FROM password_change_attempt_reservations
+     WHERE reservation_id = ?`,
+    [reservationId],
+  )
 }
 
 export const resetPasswordChangeAttempts = async (
   userId: number,
   reservationId: string,
 ) => {
-  await withTransaction(async (connection) => {
-    await connection.execute(
-      `UPDATE password_change_attempts
-       SET failed_attempts = 0,
-           first_attempt_at = ?,
-           blocked_until = NULL
-       WHERE user_id = ?`,
-      [Date.now(), userId],
-    )
+  try {
+    await withTransaction(async (connection) => {
+      await connection.execute(
+        `UPDATE password_change_attempts
+         SET failed_attempts = 0,
+             first_attempt_at = ?,
+             blocked_until = NULL
+         WHERE user_id = ?`,
+        [Date.now(), userId],
+      )
 
-    await connection.execute(
-      `DELETE FROM password_change_attempt_reservations
-       WHERE reservation_id = ?`,
-      [reservationId],
-    )
-  })
+      await connection.execute(
+        `DELETE FROM password_change_attempt_reservations
+         WHERE reservation_id = ?`,
+        [reservationId],
+      )
+    })
+  } catch (error) {
+    throw error
+  }
 }
