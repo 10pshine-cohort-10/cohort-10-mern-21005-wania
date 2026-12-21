@@ -4,6 +4,7 @@ import {
   AuthError,
   signupUser,
   loginUser,
+  getUserById,
 } from '../services/authService'
 import {
   recordFailedLogin,
@@ -190,6 +191,29 @@ export const login = async (
 
     return res.status(500).json({
       message: 'Unable to process login. Please try again.',
+    })
+  }
+}
+
+export const getCurrentUser = async (
+  req: Request,
+  res: Response,
+) => {
+  try {
+    const user = await getUserById(req.userId!)
+
+    return res.status(200).json({ user })
+  } catch (error) {
+    if (error instanceof AuthError) {
+      return res.status(404).json({
+        message: error.message,
+      })
+    }
+
+    console.error('Get current user error:', error)
+
+    return res.status(500).json({
+      message: 'Unable to fetch user details',
     })
   }
 }

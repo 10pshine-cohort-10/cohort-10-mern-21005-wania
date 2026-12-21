@@ -1,3 +1,4 @@
+
 CREATE TABLE IF NOT EXISTS users (
   id INT NOT NULL AUTO_INCREMENT,
   name VARCHAR(100) NOT NULL,
@@ -21,3 +22,22 @@ CREATE TABLE IF NOT EXISTS login_attempt_reservations (
   expires_at BIGINT NOT NULL,
   INDEX (ip_address)
 );
+
+CREATE TABLE IF NOT EXISTS notes (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  user_id INT NOT NULL,
+  title VARCHAR(255) NOT NULL,
+  content LONGTEXT NOT NULL,
+  tag VARCHAR(100) DEFAULT 'Personal',
+  color VARCHAR(50) DEFAULT 'white',
+  paper_style VARCHAR(50) DEFAULT 'Plain',
+  favourite BOOLEAN DEFAULT FALSE,
+  pinned BOOLEAN DEFAULT FALSE,
+  deleted BOOLEAN DEFAULT FALSE,
+  trash_token CHAR(36) DEFAULT NULL,
+  created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  KEY idx_notes_user_updated_id (user_id, updated_at, id),
+  CONSTRAINT fk_notes_user FOREIGN KEY (user_id)
+    REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

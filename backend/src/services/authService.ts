@@ -1,3 +1,4 @@
+
 import bcrypt from 'bcryptjs'
 import jwt from 'jsonwebtoken'
 import { RowDataPacket, ResultSetHeader } from 'mysql2'
@@ -125,5 +126,24 @@ export const loginUser = async ({ email, password }: LoginData) => {
     }
 
     throw new Error('Login failed')
+  }
+}
+
+export const getUserById = async (userId: number) => {
+  const [users] = await db.execute<RowDataPacket[]>(
+    'SELECT id, name, email FROM users WHERE id = ?',
+    [userId],
+  )
+
+  const user = users[0]
+
+  if (!user) {
+    throw new AuthError('User not found')
+  }
+
+  return {
+    id: user.id,
+    name: user.name,
+    email: user.email,
   }
 }
