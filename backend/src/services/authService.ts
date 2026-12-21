@@ -143,7 +143,7 @@ export const changePassword = async (
   userId: number,
   currentPassword: string,
   newPassword: string,
-  reservationId: string,
+  tokenVersion: number,
 ) => {
   let connection: PoolConnection | undefined
 
@@ -173,21 +173,15 @@ export const changePassword = async (
     }
 
     if (currentPassword === newPassword) {
-      throw new AuthError('New password must be different from current password')
+      throw new AuthError(
+        'New password must be different from current password',
+      )
     }
 
     const hashedPassword = await bcrypt.hash(newPassword, 10)
 
     connection = await db.getConnection()
     await connection.beginTransaction()
-
-    await connection.execute(
-      `SELECT user_id
-       FROM password_change_attempts
-       WHERE user_id = ?
-       FOR UPDATE`,
-      [userId],
-    )
 
     const [currentUsers] = await connection.execute<UserRow[]>(
       `SELECT id, name, email, password, token_version
@@ -202,25 +196,12 @@ export const changePassword = async (
     if (
       !currentUser ||
       currentUser.password !== user.password ||
-      currentUser.token_version !== user.token_version
+      currentUser.token_version !== user.token_version ||
+      currentUser.token_version !== tokenVersion
     ) {
       throw new AuthError(
         'Password was changed by another request. Please log in again.',
       )
-    }
-
-    const [reservation] = await connection.execute<ResultSetHeader>(
-      `DELETE FROM password_change_attempt_reservations
-       WHERE reservation_id = ?
-         AND user_id = ?
-         AND credential_version = ?
-         AND status = 'pending'
-         AND expires_at > ?`,
-      [reservationId, userId, currentUser.token_version, Date.now()],
-    )
-
-    if (reservation.affectedRows === 0) {
-      throw new Error('Password change reservation is no longer valid')
     }
 
     const [result] = await connection.execute<ResultSetHeader>(
@@ -236,21 +217,24 @@ export const changePassword = async (
       )
     }
 
-    await connection.execute(
-      `UPDATE password_change_attempts
-       SET failed_attempts = 0,
-           first_attempt_at = ?,
-           blocked_until = NULL
-       WHERE user_id = ?`,
-      [Date.now(), userId],
+    await connection.commit()
+
+    const token = jwt.sign(
+      {
+        userId,
+        tokenVersion: currentUser.token_version + 1,
+      },
+      JWT_SECRET,
+      { expiresIn: '1d' },
     )
 
-    await connection.commit()
+    return { token }
   } catch (error) {
     if (connection) {
       try {
         await connection.rollback()
       } catch {
+        // Ignore rollback errors.
       }
     }
 

@@ -18,7 +18,15 @@ export const authenticateToken = async (
   res: Response,
   next: NextFunction,
 ) => {
-  const token = req.cookies?.token
+  const authHeader = req.headers.authorization
+
+  if (!authHeader || !authHeader.startsWith('Bearer ')) {
+    return res.status(401).json({
+      message: 'Access denied. Please log in.',
+    })
+  }
+
+  const token = authHeader.split(' ')[1]
 
   if (!token) {
     return res.status(401).json({
@@ -37,7 +45,8 @@ export const authenticateToken = async (
   }
 
   if (
-    typeof decoded.userId !== 'number' ||
+    !Number.isInteger(decoded.userId) ||
+    decoded.userId <= 0 ||
     typeof decoded.tokenVersion !== 'number'
   ) {
     return res.status(401).json({
@@ -60,6 +69,7 @@ export const authenticateToken = async (
     }
 
     req.userId = decoded.userId
+    req.tokenVersion = decoded.tokenVersion
 
     return next()
   } catch (error) {
