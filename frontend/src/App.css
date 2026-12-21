@@ -596,6 +596,106 @@
   line-height: 1.8;
 }
 
+/* First-time dashboard guide */
+
+.empty-dashboard-guide {
+  padding: 30px 32px;
+  background: #FFFFFF;
+  border: 1px solid #E5EBF2;
+  border-radius: 12px;
+}
+
+.guide-intro {
+  margin-bottom: 28px;
+}
+
+.guide-label {
+  display: inline-block;
+  margin-bottom: 12px;
+  color: #7791AE;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 1px;
+}
+
+.guide-intro h3 {
+  margin: 0 0 9px;
+  color: #263D59;
+  font-size: 23px;
+  font-weight: 650;
+}
+
+.guide-intro p {
+  margin: 0;
+  color: #71849C;
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.guide-features {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.guide-feature {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 16px;
+  min-width: 0;
+  padding: 19px;
+  background: #F8FAFC;
+  border: 1px solid #EDF1F5;
+  border-radius: 10px;
+}
+
+.guide-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 43px;
+  height: 43px;
+  flex-shrink: 0;
+  border-radius: 10px;
+}
+
+.guide-icon-blue {
+  background: #EEF5FF;
+  color: #3972B8;
+}
+
+.guide-icon-pink {
+  background: #FFF1F4;
+  color: #C45C78;
+}
+
+.guide-icon-yellow {
+  background: #FFF6E9;
+  color: #B87928;
+}
+
+.guide-feature h4 {
+  margin: 0 0 7px;
+  color: #34495E;
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.guide-feature p {
+  margin: 0;
+  color: #8291A3;
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+.guide-intro h3,
+.guide-intro p,
+.guide-feature h4,
+.guide-feature p {
+  overflow-wrap: anywhere;
+}
+
 /* Notes grid and cards */
 
 .notes-grid {
@@ -988,114 +1088,6 @@
   overflow-wrap: anywhere;
 }
 
-/* Change password button */
-
-.change-password-button {
-  width: 100%;
-  margin-top: 12px;
-  padding: 14px 18px;
-  background: #285A91;
-  color: #FFFFFF;
-  border: none;
-  border-radius: 8px;
-  font-size: 14px;
-  font-weight: 550;
-  cursor: pointer;
-  transition: background 0.2s ease;
-}
-
-.change-password-button:hover {
-  background: #1F4979;
-}
-
-/* Change password form */
-
-.change-password-form {
-  margin-top: 25px;
-  padding: 22px;
-  background: #F4F7FB;
-  border: 1px solid #E2EAF3;
-  border-radius: 10px;
-}
-
-.change-password-form h3 {
-  margin: 0 0 18px;
-  color: #263D59;
-  font-size: 17px;
-}
-
-.change-password-form input {
-  display: block;
-  width: 100%;
-  padding: 12px;
-  margin-bottom: 12px;
-  background: #FFFFFF;
-  border: 1px solid #D8E1EC;
-  border-radius: 7px;
-  color: #34495E;
-  font-size: 14px;
-}
-
-.change-password-form input:focus {
-  outline: none;
-  border-color: #285A91;
-}
-
-.password-form-actions {
-  display: flex;
-  gap: 10px;
-  margin-top: 8px;
-}
-
-.password-form-actions button {
-  flex: 1;
-  padding: 11px;
-  border: none;
-  border-radius: 7px;
-  cursor: pointer;
-  font-size: 13px;
-}
-
-.password-form-actions button:first-child {
-  background: #E5EAF1;
-  color: #34495E;
-}
-
-.password-form-actions button:last-child {
-  background: #285A91;
-  color: #FFFFFF;
-}
-
-.password-form-actions button:last-child:hover {
-  background: #1F4979;
-}
-
-/* Password success notification */
-
-.password-success-message {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 14px 16px;
-  margin-bottom: 20px;
-  background: #EAF8EF;
-  border: 1px solid #B9E5C8;
-  border-radius: 9px;
-  color: #23834A;
-  font-size: 14px;
-  font-weight: 500;
-}
-
-.password-success-message button {
-  margin-left: auto;
-  padding: 0 4px;
-  background: transparent;
-  border: none;
-  color: #23834A;
-  font-size: 21px;
-  cursor: pointer;
-}
-
 /* Dark theme */
 
 .dashboard.dark-theme {
@@ -1213,6 +1205,38 @@
   color: #AAB8CA;
 }
 
+/* Dark theme first-time guide */
+
+.dark-theme .empty-dashboard-guide {
+  background: #22344E;
+  border-color: #344D6D;
+}
+
+.dark-theme .guide-label {
+  color: #9BB8DB;
+}
+
+.dark-theme .guide-intro h3 {
+  color: #E2E8F0;
+}
+
+.dark-theme .guide-intro p {
+  color: #AAB8CA;
+}
+
+.dark-theme .guide-feature {
+  background: #1E2B40;
+  border-color: #344D6D;
+}
+
+.dark-theme .guide-feature h4 {
+  color: #E2E8F0;
+}
+
+.dark-theme .guide-feature p {
+  color: #AAB8CA;
+}
+
 /* Dark theme profile */
 
 .dark-theme .profile-card {
@@ -1253,44 +1277,6 @@
   color: #E2E8F0;
 }
 
-/* Dark theme password form */
-
-.dark-theme .change-password-form {
-  background: #1E2B40;
-  border-color: #344D6D;
-}
-
-.dark-theme .change-password-form h3 {
-  color: #E2E8F0;
-}
-
-.dark-theme .change-password-form input {
-  background: #22344E;
-  border-color: #45668C;
-  color: #E2E8F0;
-}
-
-.dark-theme .change-password-form input::placeholder {
-  color: #AAB8CA;
-}
-
-.dark-theme .password-form-actions button:first-child {
-  background: #344D6D;
-  color: #E2E8F0;
-}
-
-/* Dark theme success notification */
-
-.dark-theme .password-success-message {
-  background: #183D2B;
-  border-color: #286644;
-  color: #8DE0A9;
-}
-
-.dark-theme .password-success-message button {
-  color: #8DE0A9;
-}
-
 /* Dark theme menus */
 
 .dark-theme .note-menu {
@@ -1314,7 +1300,7 @@
 }
 
 .dark-theme .note-content {
-  color:#E2E8F0;
+  color: #E2E8F0;
 }
 
 /* Tablet layout */
@@ -1331,6 +1317,15 @@
 
   .notes-grid {
     gap: 14px;
+  }
+
+  .guide-features {
+    grid-template-columns: 1fr;
+  }
+
+  .guide-feature {
+    flex-direction: row;
+    align-items: center;
   }
 }
 
@@ -1457,12 +1452,16 @@
     font-size: 19px;
   }
 
-  .change-password-form {
-    padding: 18px 14px;
+  .empty-dashboard-guide {
+    padding: 23px 18px;
   }
 
-  .password-form-actions {
-    flex-direction: column;
+  .guide-intro h3 {
+    font-size: 20px;
+  }
+
+  .guide-feature {
+    padding: 15px;
   }
 }
 
@@ -1487,20 +1486,4 @@
   .note-card {
     padding: 17px;
   }
-}
-
-.password-error-message {
-  color: #D93636;
-  background: #FFF0F0;
-  border: 1px solid #F2C2C2;
-  padding: 10px 12px;
-  border-radius: 8px;
-  font-size: 13px;
-  margin-bottom: 14px;
-}
-
-.dark-theme .password-error-message {
-  color: #FF9999;
-  background: #452626;
-  border-color: #713838;
 }

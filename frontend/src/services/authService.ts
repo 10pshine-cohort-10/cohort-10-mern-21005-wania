@@ -1,3 +1,4 @@
+
 type SignupData = {
   name: string
   email: string
@@ -7,11 +8,6 @@ type SignupData = {
 type LoginData = {
   email: string
   password: string
-}
-
-type ChangePasswordData = {
-  currentPassword: string
-  newPassword: string
 }
 
 export type User = {
@@ -115,27 +111,4 @@ export const getCurrentUser = async (): Promise<User> => {
 
 export const logoutUser = async (): Promise<void> => {
   sessionStorage.removeItem('token')
-}
-
-export const changePassword = async (
-  passwordData: ChangePasswordData,
-): Promise<AuthResponse> => {
-  const response = await fetch('/api/auth/change-password', {
-    method: 'PATCH',
-    headers: {
-      'Content-Type': 'application/json',
-      ...getAuthHeaders(),
-    },
-    body: JSON.stringify(passwordData),
-  })
-
-  const data = await handleResponse(response)
-
-  if (typeof data.token !== 'string' || !data.token) {
-    throw new Error('Invalid password change response from server')
-  }
-
-  sessionStorage.setItem('token', data.token)
-
-  return data
 }

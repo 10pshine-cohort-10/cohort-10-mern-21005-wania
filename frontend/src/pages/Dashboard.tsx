@@ -8,7 +8,6 @@ import {
   Heart,
   Pin,
   Trash2,
-  Settings,
   Sun,
   Moon,
   Plus,
@@ -17,14 +16,14 @@ import {
   CalendarDays,
   RotateCcw,
   Pencil,
-  UserRound,
-  CheckCircle,
+  PencilLine,
+  Tags,
+  LogOut,
 } from 'lucide-react'
 
 import {
   getCurrentUser,
   logoutUser,
-  changePassword,
   type User,
 } from '../services/authService'
 
@@ -142,10 +141,6 @@ function getPaperStyle(style?: string) {
   return 'plain'
 }
 
-function getPasswordByteLength(password: string) {
-  return new TextEncoder().encode(password).length
-}
-
 function Dashboard() {
   const navigate = useNavigate()
 
@@ -164,15 +159,6 @@ function Dashboard() {
 
   const [openMenu, setOpenMenu] = useState<number | null>(null)
   const [profileMenuOpen, setProfileMenuOpen] = useState(false)
-  const [settingsMenuOpen, setSettingsMenuOpen] = useState(false)
-  const [showPasswordForm, setShowPasswordForm] = useState(false)
-
-  const [currentPassword, setCurrentPassword] = useState('')
-  const [newPassword, setNewPassword] = useState('')
-  const [confirmPassword, setConfirmPassword] = useState('')
-  const [passwordError, setPasswordError] = useState('')
-  const [passwordSuccess, setPasswordSuccess] = useState('')
-  const [isChangingPassword, setIsChangingPassword] = useState(false)
 
   const [theme, setTheme] = useState<Theme>(() => {
     return sessionStorage.getItem('theme') === 'dark' ? 'dark' : 'light'
@@ -221,16 +207,6 @@ function Dashboard() {
   useEffect(() => {
     sessionStorage.setItem('theme', theme)
   }, [theme])
-
-  useEffect(() => {
-    if (!passwordSuccess) return
-
-    const timer = setTimeout(() => {
-      setPasswordSuccess('')
-    }, 500)
-
-    return () => clearTimeout(timer)
-  }, [passwordSuccess])
 
   const activeNotes = notes.filter((note) => !note.deleted)
 
@@ -407,56 +383,6 @@ function Dashboard() {
   const pageTitle =
     activeView === 'Dashboard' ? 'My Notes' : activeView
 
-  const resetPasswordForm = () => {
-    setCurrentPassword('')
-    setNewPassword('')
-    setConfirmPassword('')
-    setPasswordError('')
-  }
-
-  const handlePasswordValidation = async () => {
-    setPasswordError('')
-    setPasswordSuccess('')
-
-    if (!currentPassword || !newPassword || !confirmPassword) {
-      setPasswordError('Please fill in all fields.')
-      return
-    }
-
-    if (getPasswordByteLength(newPassword) > 72) {
-      setPasswordError('Password is too long. Please use a shorter password.')
-      return
-    }
-
-    if (newPassword !== confirmPassword) {
-      setPasswordError('New passwords do not match.')
-      return
-    }
-
-    try {
-      setIsChangingPassword(true)
-
-      const result = await changePassword({
-        currentPassword,
-        newPassword,
-      })
-
-      resetPasswordForm()
-      setShowPasswordForm(false)
-      setPasswordSuccess(
-        result.message || 'Password changed successfully!'
-      )
-    } catch (error) {
-      setPasswordError(
-        error instanceof Error
-          ? error.message
-          : 'Unable to change password. Please try again.'
-      )
-    } finally {
-      setIsChangingPassword(false)
-    }
-  }
-
   if (isLoading) {
     return (
       <div className="dashboard">
@@ -492,10 +418,6 @@ function Dashboard() {
                 setDashboardError('')
                 setOpenMenu(null)
                 setProfileMenuOpen(false)
-                setSettingsMenuOpen(false)
-                setShowPasswordForm(false)
-                setPasswordSuccess('')
-                resetPasswordForm()
               }}
             >
               <Icon size={18} />
@@ -534,41 +456,13 @@ function Dashboard() {
           <div className="sidebar-divider" />
 
           <button
-            className={`sidebar-settings ${
-              settingsMenuOpen || activeView === 'View Profile'
-                ? 'active'
-                : ''
-            }`}
+            className="sidebar-settings"
             type="button"
-            aria-expanded={settingsMenuOpen}
-            onClick={() => {
-              setSettingsMenuOpen((open) => !open)
-              setProfileMenuOpen(false)
-            }}
+            onClick={handleLogout}
           >
-            <Settings size={18} />
-            Settings
+            <LogOut size={18} />
+            Log Out
           </button>
-
-          {settingsMenuOpen && (
-            <div className="settings-dropdown">
-              <button
-                type="button"
-                onClick={() => {
-                  setActiveView('View Profile')
-                  setDashboardError('')
-                  setSettingsMenuOpen(false)
-                  setOpenMenu(null)
-                  setShowPasswordForm(false)
-                  setPasswordSuccess('')
-                  resetPasswordForm()
-                }}
-              >
-                <UserRound size={17} />
-                View Profile
-              </button>
-            </div>
-          )}
         </div>
       </aside>
 
@@ -608,9 +502,17 @@ function Dashboard() {
 
               {profileMenuOpen && (
                 <div className="note-menu profile-dropdown">
-                  <button type="button" onClick={handleLogout}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveView('View Profile')
+                      setDashboardError('')
+                      setProfileMenuOpen(false)
+                      setOpenMenu(null)
+                    }}
+                  >
                     <UserCircle size={15} />
-                    Log Out
+                    View Profile
                   </button>
                 </div>
               )}
@@ -658,93 +560,6 @@ function Dashboard() {
                   <strong>{userEmail || 'Email not available'}</strong>
                 </div>
               </div>
-
-              {passwordSuccess && (
-                <p
-                  className="password-success-message"
-                  role="status"
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '8px',
-                  }}
-                >
-                  <CheckCircle size={18} color="#16A34A" />
-                  {passwordSuccess}
-                </p>
-              )}
-
-              {!showPasswordForm ? (
-                <button
-                  type="button"
-                  className="change-password-button"
-                  onClick={() => {
-                    setShowPasswordForm(true)
-                    setPasswordError('')
-                    setPasswordSuccess('')
-                  }}
-                >
-                  Change Password
-                </button>
-              ) : (
-                <div className="change-password-form">
-                  <h3>Change Password</h3>
-
-                  {passwordError && (
-                    <p className="password-error-message" role="alert">
-                      {passwordError}
-                    </p>
-                  )}
-
-                  <input
-                    type="password"
-                    placeholder="Current Password"
-                    aria-label="Current Password"
-                    value={currentPassword}
-                    onChange={(e) => setCurrentPassword(e.target.value)}
-                    disabled={isChangingPassword}
-                  />
-
-                  <input
-                    type="password"
-                    placeholder="New Password"
-                    aria-label="New Password"
-                    value={newPassword}
-                    onChange={(e) => setNewPassword(e.target.value)}
-                    disabled={isChangingPassword}
-                  />
-
-                  <input
-                    type="password"
-                    placeholder="Confirm New Password"
-                    aria-label="Confirm New Password"
-                    value={confirmPassword}
-                    onChange={(e) => setConfirmPassword(e.target.value)}
-                    disabled={isChangingPassword}
-                  />
-
-                  <div className="password-form-actions">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setShowPasswordForm(false)
-                        resetPasswordForm()
-                      }}
-                      disabled={isChangingPassword}
-                    >
-                      Cancel
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={handlePasswordValidation}
-                      disabled={isChangingPassword}
-                    >
-                      {isChangingPassword ? 'Updating...' : 'Update Password'}
-                    </button>
-                  </div>
-                </div>
-              )}
             </div>
           </section>
         ) : (
@@ -784,27 +599,83 @@ function Dashboard() {
               </div>
 
               {displayedNotes.length === 0 ? (
-                <div className="empty-notes">
-                  <h3>
-                    {activeView === 'Trash'
-                      ? 'Your trash is empty.'
-                      : activeView === 'Favourites'
-                        ? 'No favourite notes yet.'
-                        : activeView === 'Pinned Notes'
-                          ? 'No pinned notes yet.'
-                          : "No notes yet? Let's change that!"}
-                  </h3>
+                activeView === 'Dashboard' && activeNotes.length === 0 ? (
+                  <section className="empty-dashboard-guide">
+                    <div className="guide-intro">
+                      <span className="guide-label">GETTING STARTED</span>
 
-                  <p>
-                    {activeView === 'Trash'
-                      ? 'Deleted notes will appear here.'
-                      : activeView === 'Favourites'
-                        ? 'Notes you mark as favourite will appear here.'
-                        : activeView === 'Pinned Notes'
-                          ? 'Notes you pin will appear here.'
-                          : 'Create your first note and keep all your thoughts in one place.'}
-                  </p>
-                </div>
+                      <h3>Make your notes your own.</h3>
+
+                      <p>
+                        Capture your thoughts and keep everything organised
+                        in one place.
+                      </p>
+                    </div>
+
+                    <div className="guide-features">
+                      <article className="guide-feature">
+                        <div className="guide-icon guide-icon-blue">
+                          <PencilLine size={21} />
+                        </div>
+
+                        <div>
+                          <h4>Write it down</h4>
+                          <p>
+                            Create notes for your thoughts, plans and reminders.
+                          </p>
+                        </div>
+                      </article>
+
+                      <article className="guide-feature">
+                        <div className="guide-icon guide-icon-pink">
+                          <Tags size={21} />
+                        </div>
+
+                        <div>
+                          <h4>Organise with tags</h4>
+                          <p>
+                            Add Study, Personal, Work or Ideas tags to your notes.
+                          </p>
+                        </div>
+                      </article>
+
+                      <article className="guide-feature">
+                        <div className="guide-icon guide-icon-yellow">
+                          <Pin size={21} />
+                        </div>
+
+                        <div>
+                          <h4>Keep important notes close</h4>
+                          <p>
+                            Pin or favourite notes you want to find quickly.
+                          </p>
+                        </div>
+                      </article>
+                    </div>
+                  </section>
+                ) : (
+                  <div className="empty-notes">
+                    <h3>
+                      {activeView === 'Trash'
+                        ? 'Your trash is empty.'
+                        : activeView === 'Favourites'
+                          ? 'No favourite notes yet.'
+                          : activeView === 'Pinned Notes'
+                            ? 'No pinned notes yet.'
+                            : 'No notes yet.'}
+                    </h3>
+
+                    <p>
+                      {activeView === 'Trash'
+                        ? 'Deleted notes will appear here.'
+                        : activeView === 'Favourites'
+                          ? 'Notes you mark as favourite will appear here.'
+                          : activeView === 'Pinned Notes'
+                            ? 'Notes you pin will appear here.'
+                            : 'Create your first note and keep all your thoughts in one place.'}
+                    </p>
+                  </div>
+                )
               ) : (
                 <div className="notes-grid">
                   {displayedNotes.map((note) => {
