@@ -1,3 +1,4 @@
+
 import { useState, useRef, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Eye, EyeOff } from 'lucide-react'
@@ -7,13 +8,11 @@ function Login() {
   const navigate = useNavigate()
   const [showPassword, setShowPassword] = useState(false)
   const [error, setError] = useState('')
-  const [success, setSuccess] = useState('')
   const [isPending, setIsPending] = useState(false)
   const isSubmitting = useRef(false)
 
   const handleInputChange = () => {
     setError('')
-    setSuccess('')
   }
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
@@ -24,7 +23,6 @@ function Login() {
     isSubmitting.current = true
     setIsPending(true)
     setError('')
-    setSuccess('')
 
     const formData = new FormData(event.currentTarget)
 
@@ -54,6 +52,7 @@ function Login() {
           name="email"
           placeholder="Email Address"
           aria-label="Email Address"
+          autoComplete="email"
           onChange={handleInputChange}
           required
         />
@@ -83,7 +82,6 @@ function Login() {
       </div>
 
       {error && <p className="error-message">{error}</p>}
-      {success && <p className="success-message">{success}</p>}
 
       <button type="submit" className="auth-button" disabled={isPending}>
         {isPending ? 'Logging in...' : 'Login'}

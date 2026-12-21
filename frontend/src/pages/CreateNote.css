@@ -613,3 +613,15 @@
     flex: 1;
   }
 }
+
+@media (max-width: 900px) {
+  .editor-toolbar {
+    flex-wrap: wrap;
+  }
+}
+
+.cancel-note-button:disabled,
+.save-note-button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}

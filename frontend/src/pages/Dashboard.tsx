@@ -1,3 +1,4 @@
+
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
@@ -39,6 +40,15 @@ import {
 } from '../services/noteService'
 
 type Theme = 'light' | 'dark'
+
+const allowedViews = [
+  'Dashboard',
+  'All Notes',
+  'Favourites',
+  'Pinned Notes',
+  'Trash',
+  'View Profile',
+]
 
 function getSafeNoteContent(content: string) {
   const container = document.createElement('div')
@@ -144,20 +154,29 @@ function Dashboard() {
   const [isLoading, setIsLoading] = useState(true)
   const [dashboardError, setDashboardError] = useState('')
 
-  const [activeView, setActiveView] = useState('Dashboard')
+  const [activeView, setActiveView] = useState(() => {
+    const savedView = sessionStorage.getItem('activeView')
+
+    return allowedViews.includes(savedView || '')
+      ? savedView!
+      : 'Dashboard'
+  })
+
   const [openMenu, setOpenMenu] = useState<number | null>(null)
   const [profileMenuOpen, setProfileMenuOpen] = useState(false)
   const [settingsMenuOpen, setSettingsMenuOpen] = useState(false)
   const [showPasswordForm, setShowPasswordForm] = useState(false)
-  const [passwordSuccess, setPasswordSuccess] = useState(false)
 
   const [currentPassword, setCurrentPassword] = useState('')
   const [newPassword, setNewPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [passwordError, setPasswordError] = useState('')
+  const [passwordSuccess, setPasswordSuccess] = useState('')
   const [isChangingPassword, setIsChangingPassword] = useState(false)
 
-  const [theme, setTheme] = useState<Theme>('light')
+  const [theme, setTheme] = useState<Theme>(() => {
+    return sessionStorage.getItem('theme') === 'dark' ? 'dark' : 'light'
+  })
 
   const userName = user?.name || 'User'
   const userEmail = user?.email || ''
@@ -195,6 +214,24 @@ function Dashboard() {
     loadDashboard()
   }, [navigate])
 
+  useEffect(() => {
+    sessionStorage.setItem('activeView', activeView)
+  }, [activeView])
+
+  useEffect(() => {
+    sessionStorage.setItem('theme', theme)
+  }, [theme])
+
+  useEffect(() => {
+    if (!passwordSuccess) return
+
+    const timer = setTimeout(() => {
+      setPasswordSuccess('')
+    }, 500)
+
+    return () => clearTimeout(timer)
+  }, [passwordSuccess])
+
   const activeNotes = notes.filter((note) => !note.deleted)
 
   const sortedNotes = [...activeNotes].sort(
@@ -231,6 +268,8 @@ function Dashboard() {
             : item
         )
       )
+
+      setDashboardError('')
     } catch (error) {
       setDashboardError(
         error instanceof Error ? error.message : 'Unable to update favourite'
@@ -253,6 +292,8 @@ function Dashboard() {
             : item
         )
       )
+
+      setDashboardError('')
     } catch (error) {
       setDashboardError(
         error instanceof Error ? error.message : 'Unable to update pin'
@@ -279,6 +320,7 @@ function Dashboard() {
       )
 
       setOpenMenu(null)
+      setDashboardError('')
     } catch (error) {
       setDashboardError(
         error instanceof Error ? error.message : 'Unable to delete note'
@@ -308,6 +350,7 @@ function Dashboard() {
       )
 
       setOpenMenu(null)
+      setDashboardError('')
     } catch (error) {
       setDashboardError(
         error instanceof Error ? error.message : 'Unable to restore note'
@@ -333,6 +376,7 @@ function Dashboard() {
       )
 
       setOpenMenu(null)
+      setDashboardError('')
     } catch (error) {
       setDashboardError(
         error instanceof Error
@@ -345,13 +389,10 @@ function Dashboard() {
   const handleLogout = async () => {
     try {
       await logoutUser()
-      navigate('/login', { replace: true })
-    } catch (error) {
-      setDashboardError(
-        error instanceof Error ? error.message : 'Unable to log out'
-      )
     } finally {
+      sessionStorage.removeItem('activeView')
       setProfileMenuOpen(false)
+      navigate('/login', { replace: true })
     }
   }
 
@@ -375,7 +416,7 @@ function Dashboard() {
 
   const handlePasswordValidation = async () => {
     setPasswordError('')
-    setPasswordSuccess(false)
+    setPasswordSuccess('')
 
     if (!currentPassword || !newPassword || !confirmPassword) {
       setPasswordError('Please fill in all fields.')
@@ -395,14 +436,16 @@ function Dashboard() {
     try {
       setIsChangingPassword(true)
 
-      await changePassword({
+      const result = await changePassword({
         currentPassword,
         newPassword,
       })
 
       resetPasswordForm()
       setShowPasswordForm(false)
-      setPasswordSuccess(true)
+      setPasswordSuccess(
+        result.message || 'Password changed successfully!'
+      )
     } catch (error) {
       setPasswordError(
         error instanceof Error
@@ -446,11 +489,12 @@ function Dashboard() {
               className={activeView === label ? 'active' : ''}
               onClick={() => {
                 setActiveView(label)
+                setDashboardError('')
                 setOpenMenu(null)
                 setProfileMenuOpen(false)
                 setSettingsMenuOpen(false)
                 setShowPasswordForm(false)
-                setPasswordSuccess(false)
+                setPasswordSuccess('')
                 resetPasswordForm()
               }}
             >
@@ -512,10 +556,11 @@ function Dashboard() {
                 type="button"
                 onClick={() => {
                   setActiveView('View Profile')
+                  setDashboardError('')
                   setSettingsMenuOpen(false)
                   setOpenMenu(null)
                   setShowPasswordForm(false)
-                  setPasswordSuccess(false)
+                  setPasswordSuccess('')
                   resetPasswordForm()
                 }}
               >
@@ -615,24 +660,18 @@ function Dashboard() {
               </div>
 
               {passwordSuccess && (
-                <div
+                <p
                   className="password-success-message"
                   role="status"
-                  aria-live="polite"
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '8px',
+                  }}
                 >
-                  <CheckCircle size={20} />
-                  <span>
-                    Your password has been changed successfully.
-                  </span>
-
-                  <button
-                    type="button"
-                    onClick={() => setPasswordSuccess(false)}
-                    aria-label="Close notification"
-                  >
-                    ×
-                  </button>
-                </div>
+                  <CheckCircle size={18} color="#16A34A" />
+                  {passwordSuccess}
+                </p>
               )}
 
               {!showPasswordForm ? (
@@ -641,8 +680,8 @@ function Dashboard() {
                   className="change-password-button"
                   onClick={() => {
                     setShowPasswordForm(true)
-                    setPasswordSuccess(false)
                     setPasswordError('')
+                    setPasswordSuccess('')
                   }}
                 >
                   Change Password
@@ -898,7 +937,11 @@ function Dashboard() {
                         <div className="note-footer">
                           <span>
                             <CalendarDays size={13} />
-                            {note.updatedAt}
+                            {new Date(note.updatedAt).toLocaleDateString('en-PK', {
+                              day: 'numeric',
+                              month: 'short',
+                              year: 'numeric',
+                            })}
                           </span>
                         </div>
                       </article>

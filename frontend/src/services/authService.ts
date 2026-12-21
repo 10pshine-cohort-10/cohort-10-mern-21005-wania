@@ -22,11 +22,24 @@ export type User = {
 
 type AuthResponse = {
   message?: string
+  token?: string
   user?: User
 }
 
 type ApiErrorResponse = {
   message?: string
+}
+
+const getAuthHeaders = (): Record<string, string> => {
+  const token = sessionStorage.getItem('token')
+
+  if (!token) {
+    return {}
+  }
+
+  return {
+    Authorization: `Bearer ${token}`,
+  }
 }
 
 const handleResponse = async (response: Response) => {
@@ -48,7 +61,6 @@ export const signupUser = async (
     headers: {
       'Content-Type': 'application/json',
     },
-    credentials: 'include',
     body: JSON.stringify(userData),
   })
 
@@ -63,13 +75,14 @@ export const loginUser = async (
     headers: {
       'Content-Type': 'application/json',
     },
-    credentials: 'include',
     body: JSON.stringify(userData),
   })
 
   const data = await handleResponse(response)
 
   if (
+    typeof data.token !== 'string' ||
+    !data.token ||
     typeof data.user?.id !== 'number' ||
     typeof data.user?.name !== 'string' ||
     typeof data.user?.email !== 'string'
@@ -77,13 +90,19 @@ export const loginUser = async (
     throw new Error('Invalid login response from server')
   }
 
+  sessionStorage.setItem('token', data.token)
+
   return data
 }
 
 export const getCurrentUser = async (): Promise<User> => {
   const response = await fetch('/api/auth/me', {
-    credentials: 'include',
+    headers: getAuthHeaders(),
   })
+
+  if (response.status === 401) {
+    sessionStorage.removeItem('token')
+  }
 
   const data = await handleResponse(response)
 
@@ -95,12 +114,7 @@ export const getCurrentUser = async (): Promise<User> => {
 }
 
 export const logoutUser = async (): Promise<void> => {
-  const response = await fetch('/api/auth/logout', {
-    method: 'POST',
-    credentials: 'include',
-  })
-
-  await handleResponse(response)
+  sessionStorage.removeItem('token')
 }
 
 export const changePassword = async (
@@ -110,10 +124,18 @@ export const changePassword = async (
     method: 'PATCH',
     headers: {
       'Content-Type': 'application/json',
+      ...getAuthHeaders(),
     },
-    credentials: 'include',
     body: JSON.stringify(passwordData),
   })
 
-  return handleResponse(response)
+  const data = await handleResponse(response)
+
+  if (typeof data.token !== 'string' || !data.token) {
+    throw new Error('Invalid password change response from server')
+  }
+
+  sessionStorage.setItem('token', data.token)
+
+  return data
 }

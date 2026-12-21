@@ -4,13 +4,13 @@ import { useNavigate } from 'react-router-dom'
 import { signupUser } from '../services/authService'
 
 function Signup() {
+  const navigate = useNavigate()
   const [showPassword, setShowPassword] = useState(false)
   const [showConfirmPassword, setShowConfirmPassword] = useState(false)
   const [error, setError] = useState('')
   const [isPending, setIsPending] = useState(false)
 
   const isSubmitting = useRef(false)
-  const navigate = useNavigate()
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()

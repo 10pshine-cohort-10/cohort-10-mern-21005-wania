@@ -1,3 +1,4 @@
+
 import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import {
@@ -17,25 +18,15 @@ import {
   Undo,
   Redo,
 } from 'lucide-react'
+
 import {
   createNote,
   updateNote,
   togglePin,
+  type Note,
 } from '../services/noteService'
-import './CreateNote.css'
 
-type Note = {
-  id: number
-  title: string
-  content: string
-  tag: string
-  color: string
-  paperStyle: string
-  updatedAt: string
-  favourite: boolean
-  pinned: boolean
-  deleted: boolean
-}
+import './CreateNote.css'
 
 type PaperColour = {
   name: string
@@ -62,6 +53,7 @@ function CreateNote() {
 
   const editorRef = useRef<HTMLDivElement>(null)
   const savedRangeRef = useRef<Range | null>(null)
+  const isSaving = useRef(false)
 
   const existingNote = location.state?.note as Note | undefined
 
@@ -82,6 +74,7 @@ function CreateNote() {
   const [notificationType, setNotificationType] = useState<
     'error' | 'success'
   >('error')
+  const [isSavingNote, setIsSavingNote] = useState(false)
 
   useEffect(() => {
     if (editorRef.current) {
@@ -95,7 +88,7 @@ function CreateNote() {
 
     const timer = window.setTimeout(() => {
       setNotification('')
-    }, 3000)
+    }, 500)
 
     return () => window.clearTimeout(timer)
   }, [notification])
@@ -231,14 +224,28 @@ function CreateNote() {
   const addLink = () => {
     const url = window.prompt('Enter the link URL')
 
-    if (url?.trim()) {
-      runFormat('createLink', url.trim())
+    if (!url?.trim()) return
+
+    try {
+      const parsedUrl = new URL(url.trim())
+
+      if (!['http:', 'https:', 'mailto:'].includes(parsedUrl.protocol)) {
+        throw new Error('Invalid link')
+      }
+
+      runFormat('createLink', parsedUrl.href)
+    } catch {
+      setNotificationType('error')
+      setNotification(
+        'Please enter a valid HTTP, HTTPS, or email link.'
+      )
     }
   }
 
   const saveNote = async () => {
-    const editor = editorRef.current
+    if (isSaving.current) return
 
+    const editor = editorRef.current
     const textContent = editor?.innerText.trim() || ''
 
     const hasContent =
@@ -279,27 +286,44 @@ function CreateNote() {
       paperStyle,
     }
 
+    isSaving.current = true
+    setIsSavingNote(true)
+
     try {
+      let pinUpdateFailed = false
+
       if (existingNote) {
         await updateNote(existingNote.id, noteData)
 
         if (existingNote.pinned !== pinned) {
-          await togglePin(existingNote.id, pinned)
+          try {
+            await togglePin(existingNote.id, pinned)
+          } catch {
+            pinUpdateFailed = true
+          }
         }
       } else {
         const result = await createNote(noteData)
 
         if (pinned && result.noteId) {
-          await togglePin(result.noteId, true)
+          try {
+            await togglePin(result.noteId, true)
+          } catch {
+            pinUpdateFailed = true
+          }
         }
       }
 
-      setNotificationType('success')
-      setNotification('Note saved successfully!')
+      setNotificationType(pinUpdateFailed ? 'error' : 'success')
+      setNotification(
+        pinUpdateFailed
+          ? 'Note saved, but pin status could not be updated. You can change it from the dashboard.'
+          : 'Note saved successfully!'
+      )
 
       window.setTimeout(() => {
         navigate('/dashboard')
-      }, 1000)
+      }, 500)
     } catch (error) {
       setNotificationType('error')
       setNotification(
@@ -307,6 +331,9 @@ function CreateNote() {
           ? error.message
           : 'Unable to save your note.'
       )
+    } finally {
+      isSaving.current = false
+      setIsSavingNote(false)
     }
   }
 
@@ -723,6 +750,7 @@ function CreateNote() {
             className="cancel-note-button"
             type="button"
             onClick={() => navigate('/dashboard')}
+            disabled={isSavingNote}
           >
             Cancel
           </button>
@@ -731,8 +759,9 @@ function CreateNote() {
             className="save-note-button"
             type="button"
             onClick={saveNote}
+            disabled={isSavingNote}
           >
-            Save Note
+            {isSavingNote ? 'Saving...' : 'Save Note'}
           </button>
         </footer>
       </div>
