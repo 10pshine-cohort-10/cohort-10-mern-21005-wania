@@ -1,3 +1,4 @@
+
 import { Request, Response } from 'express'
 import * as noteService from '../services/noteService'
 
@@ -35,11 +36,21 @@ const isValidNoteBody = (body: unknown): body is NoteBody => {
   return (
     typeof note.title === 'string' &&
     note.title.trim().length > 0 &&
+    Array.from(note.title).length <= 255 &&
     typeof note.content === 'string' &&
     typeof note.tag === 'string' &&
+    Array.from(note.tag).length <= 100 &&
     typeof note.color === 'string' &&
-    typeof note.paperStyle === 'string'
+    Array.from(note.color).length <= 50 &&
+    typeof note.paperStyle === 'string' &&
+    Array.from(note.paperStyle).length <= 50
   )
+}
+
+const getPageNumber = (value: unknown): number => {
+  const page = Number(value ?? 1)
+
+  return Number.isInteger(page) && page > 0 ? page : 1
 }
 
 export const createNote = async (
@@ -68,7 +79,9 @@ export const createNote = async (
 
 export const getNotes = async (req: Request, res: Response) => {
   try {
-    const notes = await noteService.getNotes(req.userId!)
+    const page = getPageNumber(req.query.page)
+    const notes = await noteService.getNotes(req.userId!, page)
+
     return res.status(200).json(notes)
   } catch {
     return res.status(500).json({
@@ -79,7 +92,9 @@ export const getNotes = async (req: Request, res: Response) => {
 
 export const getTrashNotes = async (req: Request, res: Response) => {
   try {
-    const notes = await noteService.getTrashNotes(req.userId!)
+    const page = getPageNumber(req.query.page)
+    const notes = await noteService.getTrashNotes(req.userId!, page)
+
     return res.status(200).json(notes)
   } catch {
     return res.status(500).json({
@@ -185,10 +200,19 @@ export const deleteNote = async (
   req: Request<{ id: string }>,
   res: Response,
 ) => {
+  const deleteRequestId = req.headers['x-delete-request-id']
+
+  if (typeof deleteRequestId !== 'string' || !deleteRequestId.trim()) {
+    return res.status(400).json({
+      message: 'A valid delete request ID is required',
+    })
+  }
+
   try {
     const result = await noteService.deleteNote(
       req.userId!,
       Number(req.params.id),
+      deleteRequestId,
     )
 
     if (!result.affectedRows || !result.trashToken) {

@@ -13,7 +13,7 @@ The schema creates the following tables:
 - `users` – Stores registered user details.
 - `login_attempts` – Tracks failed login attempts.
 - `login_attempt_reservations` – Manages temporary login attempt reservations.
-- `notes` – Stores users' notes and their related information.
+- `notes` – Stores users' notes and their related information, including trash request IDs.
 
 ## Environment Configuration
 
@@ -71,14 +71,96 @@ All notes endpoints require authentication using a Bearer token.
 | Method | Endpoint | Description |
 |---|---|---|
 | POST | `/api/notes` | Create a note |
-| GET | `/api/notes` | Get all active notes |
+| GET | `/api/notes` | Get active notes |
 | GET | `/api/notes/trash` | Get trashed notes |
 | PUT | `/api/notes/:id` | Update a note |
-| PATCH | `/api/notes/:id/favourite` | Toggle note favourite status |
-| PATCH | `/api/notes/:id/pin` | Toggle note pin status |
+| PATCH | `/api/notes/:id/favourite` | Set note favourite status |
+| PATCH | `/api/notes/:id/pin` | Set note pin status |
 | PATCH | `/api/notes/:id/restore` | Restore a note from trash |
 | DELETE | `/api/notes/:id` | Move a note to trash |
 | DELETE | `/api/notes/:id/permanent` | Permanently delete a note |
+
+### Pagination
+
+The active notes and trash endpoints support pagination.
+
+- Each page returns up to 20 notes.
+- The default page is 1.
+- Use the `page` query parameter to request another page.
+
+Examples:
+
+```http
+GET /api/notes?page=1
+GET /api/notes?page=2
+GET /api/notes/trash?page=1
+```
+
+### Favourite and Pin
+
+The favourite and pin endpoints require a Boolean value in the JSON request body.
+
+Set a note as favourite:
+
+```json
+{
+  "favourite": true
+}
+```
+
+Remove a note from favourites:
+
+```json
+{
+  "favourite": false
+}
+```
+
+Set a note as pinned:
+
+```json
+{
+  "pinned": true
+}
+```
+
+Unpin a note:
+
+```json
+{
+  "pinned": false
+}
+```
+
+These endpoints set the provided status rather than automatically toggling it.
+
+### Delete Request ID
+
+When moving a note to trash, include the `X-Delete-Request-ID` header.
+
+```http
+X-Delete-Request-ID: your-unique-request-id
+```
+
+Use the same request ID when retrying the same delete operation. Generate a new ID for a new delete operation.
+
+This helps prevent a repeated request from moving a restored note back into trash.
+
+### Trash Token
+
+When a note is moved to trash, the API returns a `trashToken`.
+
+The token is required when restoring or permanently deleting that note.
+
+For both restore and permanent delete requests, include the token in the JSON request body:
+
+```json
+{
+  "trashToken": "your_trash_token"
+}
+```
+
+The token can be obtained from the move-to-trash response or the trash notes list. A stale token cannot be used to restore or permanently delete a different trash entry.
 
 ### Health Check
 

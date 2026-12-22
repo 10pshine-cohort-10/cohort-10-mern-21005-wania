@@ -30,6 +30,12 @@ type UserRow = RowDataPacket & {
   password: string
 }
 
+type UserProfileRow = RowDataPacket & {
+  id: number
+  name: string
+  email: string
+}
+
 const MAX_PASSWORD_BYTES = 72
 
 const isPasswordTooLong = (password: string) =>
@@ -130,20 +136,28 @@ export const loginUser = async ({ email, password }: LoginData) => {
 }
 
 export const getUserById = async (userId: number) => {
-  const [users] = await db.execute<RowDataPacket[]>(
-    'SELECT id, name, email FROM users WHERE id = ?',
-    [userId],
-  )
+  try {
+    const [users] = await db.execute<UserProfileRow[]>(
+      'SELECT id, name, email FROM users WHERE id = ?',
+      [userId],
+    )
 
-  const user = users[0]
+    const user = users[0]
 
-  if (!user) {
-    throw new AuthError('User not found')
-  }
+    if (!user) {
+      throw new AuthError('User not found')
+    }
 
-  return {
-    id: user.id,
-    name: user.name,
-    email: user.email,
+    return {
+      id: user.id,
+      name: user.name,
+      email: user.email,
+    }
+  } catch (error) {
+    if (error instanceof Error) {
+      throw error
+    }
+
+    throw new Error('Unable to fetch user')
   }
 }
