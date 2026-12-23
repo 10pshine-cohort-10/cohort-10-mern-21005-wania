@@ -1,3 +1,4 @@
+
 import { Request, Response, NextFunction } from 'express'
 import { RowDataPacket } from 'mysql2'
 import type { PoolConnection } from 'mysql2/promise'
@@ -35,8 +36,12 @@ const isRetryableError = (error: unknown) => {
     typeof error === 'object' &&
     error !== null &&
     'code' in error &&
-    (error.code === 'ER_LOCK_DEADLOCK' ||
-      error.code === 'ER_LOCK_WAIT_TIMEOUT')
+    typeof error.code === 'string' &&
+    [
+      'ER_LOCK_DEADLOCK',
+      'ER_LOCK_WAIT_TIMEOUT',
+      'POOL_ENQUEUELIMIT',
+    ].includes(error.code)
   )
 }
 
@@ -74,7 +79,7 @@ const withTransaction = async <T>(
     }
 
     if (shouldRetry) {
-      await new Promise((resolve) => setTimeout(resolve, attempt * 100))
+      await new Promise((resolve) => setTimeout(resolve, attempt * 200))
     }
   }
 

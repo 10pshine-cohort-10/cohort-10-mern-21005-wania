@@ -49,8 +49,15 @@ const isValidNoteBody = (body: unknown): body is NoteBody => {
 
 const getPageNumber = (value: unknown): number => {
   const page = Number(value ?? 1)
+  const offset = (page - 1) * 20
 
-  return Number.isInteger(page) && page > 0 ? page : 1
+  return (
+    Number.isSafeInteger(page) &&
+    page > 0 &&
+    Number.isSafeInteger(offset)
+  )
+    ? page
+    : 1
 }
 
 export const createNote = async (
@@ -202,7 +209,11 @@ export const deleteNote = async (
 ) => {
   const deleteRequestId = req.headers['x-delete-request-id']
 
-  if (typeof deleteRequestId !== 'string' || !deleteRequestId.trim()) {
+  if (
+    typeof deleteRequestId !== 'string' ||
+    !deleteRequestId.trim() ||
+    deleteRequestId.trim().length > 36
+  ) {
     return res.status(400).json({
       message: 'A valid delete request ID is required',
     })
@@ -212,7 +223,7 @@ export const deleteNote = async (
     const result = await noteService.deleteNote(
       req.userId!,
       Number(req.params.id),
-      deleteRequestId,
+      deleteRequestId.trim(),
     )
 
     if (!result.affectedRows || !result.trashToken) {

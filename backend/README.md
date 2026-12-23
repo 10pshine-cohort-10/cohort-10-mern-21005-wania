@@ -14,6 +14,7 @@ The schema creates the following tables:
 - `login_attempts` – Tracks failed login attempts.
 - `login_attempt_reservations` – Manages temporary login attempt reservations.
 - `notes` – Stores users' notes and their related information, including trash request IDs.
+- `note_delete_requests` – Stores previously processed delete request IDs to prevent old requests from deleting restored notes again.
 
 ## Environment Configuration
 
@@ -144,7 +145,7 @@ X-Delete-Request-ID: your-unique-request-id
 
 Use the same request ID when retrying the same delete operation. Generate a new ID for a new delete operation.
 
-This helps prevent a repeated request from moving a restored note back into trash.
+Previously processed request IDs are stored in the `note_delete_requests` table. This prevents an old delete request from moving a restored note back into trash.
 
 ### Trash Token
 

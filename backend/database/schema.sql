@@ -35,10 +35,23 @@ CREATE TABLE IF NOT EXISTS notes (
   pinned BOOLEAN DEFAULT FALSE,
   deleted BOOLEAN DEFAULT FALSE,
   trash_token CHAR(36) DEFAULT NULL,
-  delete_request_id CHAR(36) DEFAULT NULL,
+  delete_request_id VARCHAR(36) COLLATE utf8mb4_bin DEFAULT NULL,
   created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   KEY idx_notes_user_updated_id (user_id, updated_at, id),
   CONSTRAINT fk_notes_user FOREIGN KEY (user_id)
     REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS note_delete_requests (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  user_id INT NOT NULL,
+  note_id INT NOT NULL,
+  request_id VARCHAR(36) COLLATE utf8mb4_bin NOT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY unique_delete_request (user_id, note_id, request_id),
+  CONSTRAINT fk_delete_request_user FOREIGN KEY (user_id)
+    REFERENCES users(id) ON DELETE CASCADE,
+  CONSTRAINT fk_delete_request_note FOREIGN KEY (note_id)
+    REFERENCES notes(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

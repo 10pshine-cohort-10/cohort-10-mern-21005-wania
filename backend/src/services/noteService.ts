@@ -1,7 +1,7 @@
 
 import { randomUUID } from 'crypto'
 import { ResultSetHeader, RowDataPacket } from 'mysql2'
-import db from '../config/database'
+import db from '../config/notesDatabase'
 
 export type Note = RowDataPacket & {
   id: number
@@ -15,6 +15,7 @@ export type Note = RowDataPacket & {
   pinned: boolean
   deleted: boolean
   trash_token: string | null
+  delete_request_id: string | null
   created_at: Date
   updated_at: Date
 }
@@ -25,6 +26,16 @@ export type NoteData = {
   tag: string
   color: string
   paperStyle: string
+}
+
+type NoteDeleteStateRow = RowDataPacket & {
+  deleted: boolean | number
+  trash_token: string | null
+  delete_request_id: string | null
+}
+
+type DeleteRequestRow = RowDataPacket & {
+  id: number
 }
 
 const normalizeNotes = (notes: Note[]): Note[] =>
@@ -169,54 +180,83 @@ export const deleteNote = async (
   noteId: number,
   deleteRequestId: string,
 ) => {
+  const connection = await db.getConnection()
+
   try {
+    await connection.beginTransaction()
+
+    const [notes] = await connection.execute<NoteDeleteStateRow[]>(
+      `SELECT deleted, trash_token, delete_request_id
+       FROM notes
+       WHERE id = ? AND user_id = ?
+       FOR UPDATE`,
+      [noteId, userId],
+    )
+
+    if (notes.length === 0) {
+      await connection.rollback()
+      return { affectedRows: 0, trashToken: null }
+    }
+
+    const note = notes[0]
+
+    if (Boolean(note.deleted)) {
+      if (note.delete_request_id === deleteRequestId) {
+        await connection.commit()
+
+        return {
+          affectedRows: 1,
+          trashToken: note.trash_token,
+        }
+      }
+
+      await connection.rollback()
+      return { affectedRows: 0, trashToken: null }
+    }
+
+    const [requests] = await connection.execute<DeleteRequestRow[]>(
+      `SELECT id
+       FROM note_delete_requests
+       WHERE user_id = ? AND note_id = ? AND request_id = ?`,
+      [userId, noteId, deleteRequestId],
+    )
+
+    if (requests.length > 0) {
+      await connection.rollback()
+      return { affectedRows: 0, trashToken: null }
+    }
+
+    await connection.execute(
+      `INSERT INTO note_delete_requests
+       (user_id, note_id, request_id)
+       VALUES (?, ?, ?)`,
+      [userId, noteId, deleteRequestId],
+    )
+
     const trashToken = randomUUID()
 
-    const [result] = await db.execute<ResultSetHeader>(
+    const [result] = await connection.execute<ResultSetHeader>(
       `UPDATE notes
        SET deleted = TRUE,
            trash_token = ?,
            delete_request_id = ?,
            favourite = FALSE,
            pinned = FALSE
-       WHERE id = ?
-         AND user_id = ?
-         AND deleted = FALSE
-         AND (
-           delete_request_id IS NULL
-           OR delete_request_id <> ?
-         )`,
-      [
-        trashToken,
-        deleteRequestId,
-        noteId,
-        userId,
-        deleteRequestId,
-      ],
+       WHERE id = ? AND user_id = ? AND deleted = FALSE`,
+      [trashToken, deleteRequestId, noteId, userId],
     )
 
-    if (result.affectedRows > 0) {
-      return {
-        affectedRows: result.affectedRows,
-        trashToken,
-      }
-    }
-
-    const [notes] = await db.execute<RowDataPacket[]>(
-      `SELECT trash_token FROM notes
-       WHERE id = ?
-         AND user_id = ?
-         AND deleted = TRUE
-         AND delete_request_id = ?`,
-      [noteId, userId, deleteRequestId],
-    )
+    await connection.commit()
 
     return {
-      affectedRows: notes.length,
-      trashToken: notes[0]?.trash_token ?? null,
+      affectedRows: result.affectedRows,
+      trashToken: result.affectedRows > 0 ? trashToken : null,
     }
   } catch (error) {
+    await connection.rollback()
     throw error
+  } finally {
+    connection.release()
   }
 }
 

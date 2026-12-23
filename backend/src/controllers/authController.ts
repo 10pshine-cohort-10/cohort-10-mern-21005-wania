@@ -42,6 +42,7 @@ const releaseReservationSafely = async (reservationId: string) => {
           'PROTOCOL_CONNECTION_LOST',
           'ECONNRESET',
           'ETIMEDOUT',
+          'POOL_ENQUEUELIMIT',
         ].includes(error.code)
 
       if (!isRetryable || attempt === maxRetries) {
@@ -50,7 +51,7 @@ const releaseReservationSafely = async (reservationId: string) => {
       }
 
       await new Promise((resolve) =>
-        setTimeout(resolve, attempt * 100),
+        setTimeout(resolve, attempt * 200),
       )
     }
   }
@@ -166,7 +167,6 @@ export const login = async (
           await recordFailedLogin(ip, reservationId)
         } catch (recordError) {
           console.error('Failed to record login attempt:', recordError)
-          await releaseReservationSafely(reservationId)
 
           return res.status(500).json({
             message: 'Unable to process login. Please try again.',
