@@ -8,6 +8,7 @@ import {
 } from '../services/authService'
 import {
   recordFailedLogin,
+  recordSuccessfulLogin,
   releaseLoginReservation,
   LoginReservationLocals,
 } from '../middleware/loginAttemptMiddleware'
@@ -31,19 +32,28 @@ const releaseReservationSafely = async (reservationId: string) => {
       await releaseLoginReservation(reservationId)
       return
     } catch (error) {
-      const isRetryable =
+      const isQueueFull =
         typeof error === 'object' &&
         error !== null &&
-        'code' in error &&
-        typeof error.code === 'string' &&
-        [
-          'ER_LOCK_DEADLOCK',
-          'ER_LOCK_WAIT_TIMEOUT',
-          'PROTOCOL_CONNECTION_LOST',
-          'ECONNRESET',
-          'ETIMEDOUT',
-          'POOL_ENQUEUELIMIT',
-        ].includes(error.code)
+        'message' in error &&
+        error.message === 'Queue limit reached.'
+
+      const isRetryable =
+        isQueueFull ||
+        (
+          typeof error === 'object' &&
+          error !== null &&
+          'code' in error &&
+          typeof error.code === 'string' &&
+          [
+            'ER_LOCK_DEADLOCK',
+            'ER_LOCK_WAIT_TIMEOUT',
+            'PROTOCOL_CONNECTION_LOST',
+            'ECONNRESET',
+            'ETIMEDOUT',
+            'POOL_ENQUEUELIMIT',
+          ].includes(error.code)
+        )
 
       if (!isRetryable || attempt === maxRetries) {
         console.error('Failed to release login reservation:', error)
@@ -154,7 +164,13 @@ export const login = async (
       password,
     })
 
-    await releaseReservationSafely(reservationId)
+    const recorded = await recordSuccessfulLogin(ip, reservationId)
+
+    if (!recorded) {
+      return res.status(500).json({
+        message: 'Unable to complete login. Please try again.',
+      })
+    }
 
     return res.status(200).json({
       message: 'Login successful',
@@ -168,6 +184,7 @@ export const login = async (
         } catch (recordError) {
           console.error('Failed to record login attempt:', recordError)
 
+          // Keep the pending reservation for recovery.
           return res.status(500).json({
             message: 'Unable to process login. Please try again.',
           })
@@ -185,8 +202,8 @@ export const login = async (
       })
     }
 
-    await releaseReservationSafely(reservationId)
-
+    // Keep the pending reservation if the login outcome is unknown.
+    // Recovery will handle it after the reservation expires.
     console.error('Login error:', error)
 
     return res.status(500).json({

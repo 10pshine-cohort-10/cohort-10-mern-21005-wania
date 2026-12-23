@@ -10,11 +10,21 @@
 
 The schema creates the following tables:
 
-- `users` – Stores registered user details.
-- `login_attempts` – Tracks failed login attempts.
-- `login_attempt_reservations` – Manages temporary login attempt reservations.
-- `notes` – Stores users' notes and their related information, including trash request IDs.
-- `note_delete_requests` – Stores previously processed delete request IDs to prevent old requests from deleting restored notes again.
+- `users` - Stores registered user details.
+- `login_attempts` - Tracks failed login attempts.
+- `login_attempt_reservations` - Tracks login requests using reservation IDs, status, expiry time, and the original attempt window.
+- `notes` - Stores users' notes and their related information, including trash request IDs.
+- `note_delete_requests` - Stores previously processed delete request IDs to prevent old requests from deleting restored notes again.
+
+### Database Connection Pools
+
+The backend uses separate MySQL connection pools for different operations:
+
+- `database.ts` - Handles authentication queries such as signup, login, and user profile requests.
+- `loginAttemptDatabase.ts` - Handles failed login tracking and login reservations.
+- `notesDatabase.ts` - Handles Notes API database operations.
+
+Separate pools isolate database connections for authentication, login-attempt tracking, and notes operations.
 
 ## Environment Configuration
 
@@ -178,6 +188,18 @@ For protected endpoints, include the token in the request header:
 ```http
 Authorization: Bearer your_token
 ```
+
+## Login Attempt Tracking
+
+The application allows five failed login attempts within a 15-minute window for each IP address.
+
+Login requests are tracked using database reservations. Each reservation has a status and an expiry time. If a login request is interrupted before its result is saved, its reservation remains pending.
+
+When an expired pending reservation is checked during a later login request, it is counted as a failed attempt if it belongs to the current 15-minute window.
+
+**Note:** An interrupted login with the correct password may also count as a failed attempt during recovery.
+
+A JWT is returned only after a successful login is recorded.
 
 ## Technologies Used
 

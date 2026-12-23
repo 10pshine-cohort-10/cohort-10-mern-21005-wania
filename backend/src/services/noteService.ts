@@ -1,6 +1,7 @@
 
 import { randomUUID } from 'crypto'
 import { ResultSetHeader, RowDataPacket } from 'mysql2'
+import type { PoolConnection } from 'mysql2/promise'
 import db from '../config/notesDatabase'
 
 export type Note = RowDataPacket & {
@@ -180,9 +181,11 @@ export const deleteNote = async (
   noteId: number,
   deleteRequestId: string,
 ) => {
-  const connection = await db.getConnection()
+  let connection: PoolConnection | undefined
 
   try {
+    connection = await db.getConnection()
+
     await connection.beginTransaction()
 
     const [notes] = await connection.execute<NoteDeleteStateRow[]>(
@@ -253,10 +256,17 @@ export const deleteNote = async (
       trashToken: result.affectedRows > 0 ? trashToken : null,
     }
   } catch (error) {
-    await connection.rollback()
+    if (connection) {
+      try {
+        await connection.rollback()
+      } catch {
+        // Keep the original error.
+      }
+    }
+
     throw error
   } finally {
-    connection.release()
+    connection?.release()
   }
 }
 

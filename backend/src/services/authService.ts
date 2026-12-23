@@ -37,11 +37,39 @@ type UserProfileRow = RowDataPacket & {
 }
 
 const MAX_PASSWORD_BYTES = 72
+const MAX_QUEUE_RETRIES = 3
 
 const isPasswordTooLong = (password: string) =>
   Buffer.byteLength(password, 'utf8') > MAX_PASSWORD_BYTES
 
 const dummyPasswordHash = bcrypt.hashSync('dummy-password', 10)
+
+const delay = (ms: number) =>
+  new Promise((resolve) => setTimeout(resolve, ms))
+
+const withQueueRetry = async <T>(
+  operation: () => Promise<T>,
+): Promise<T> => {
+  for (let attempt = 1; attempt <= MAX_QUEUE_RETRIES; attempt++) {
+    try {
+      return await operation()
+    } catch (error) {
+      const isQueueFull =
+        typeof error === 'object' &&
+        error !== null &&
+        'message' in error &&
+        error.message === 'Queue limit reached.'
+
+      if (!isQueueFull || attempt === MAX_QUEUE_RETRIES) {
+        throw error
+      }
+
+      await delay(attempt * 200)
+    }
+  }
+
+  throw new Error('Database query failed')
+}
 
 export const signupUser = async ({ name, email, password }: SignupData) => {
   try {
@@ -49,9 +77,11 @@ export const signupUser = async ({ name, email, password }: SignupData) => {
       throw new AuthError('Password must not exceed 72 bytes')
     }
 
-    const [existingUsers] = await db.execute<UserRow[]>(
-      'SELECT id, name, email, password FROM users WHERE email = ?',
-      [email],
+    const [existingUsers] = await withQueueRetry(() =>
+      db.execute<UserRow[]>(
+        'SELECT id, name, email, password FROM users WHERE email = ?',
+        [email],
+      ),
     )
 
     if (existingUsers.length > 0) {
@@ -60,9 +90,11 @@ export const signupUser = async ({ name, email, password }: SignupData) => {
 
     const hashedPassword = await bcrypt.hash(password, 10)
 
-    const [result] = await db.execute<ResultSetHeader>(
-      'INSERT INTO users (name, email, password) VALUES (?, ?, ?)',
-      [name, email, hashedPassword],
+    const [result] = await withQueueRetry(() =>
+      db.execute<ResultSetHeader>(
+        'INSERT INTO users (name, email, password) VALUES (?, ?, ?)',
+        [name, email, hashedPassword],
+      ),
     )
 
     return {
@@ -98,9 +130,11 @@ export const loginUser = async ({ email, password }: LoginData) => {
       throw new AuthError('Password must not exceed 72 bytes')
     }
 
-    const [users] = await db.execute<UserRow[]>(
-      'SELECT id, name, email, password FROM users WHERE email = ?',
-      [email],
+    const [users] = await withQueueRetry(() =>
+      db.execute<UserRow[]>(
+        'SELECT id, name, email, password FROM users WHERE email = ?',
+        [email],
+      ),
     )
 
     const user = users[0]
@@ -137,9 +171,11 @@ export const loginUser = async ({ email, password }: LoginData) => {
 
 export const getUserById = async (userId: number) => {
   try {
-    const [users] = await db.execute<UserProfileRow[]>(
-      'SELECT id, name, email FROM users WHERE id = ?',
-      [userId],
+    const [users] = await withQueueRetry(() =>
+      db.execute<UserProfileRow[]>(
+        'SELECT id, name, email FROM users WHERE id = ?',
+        [userId],
+      ),
     )
 
     const user = users[0]
