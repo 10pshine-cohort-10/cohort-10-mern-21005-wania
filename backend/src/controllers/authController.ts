@@ -32,7 +32,7 @@ const releaseReservationSafely = async (reservationId: string) => {
   for (let attempt = 1; attempt <= maxRetries; attempt++) {
     try {
       await releaseLoginReservation(reservationId)
-      return
+      return true
     } catch (error) {
       const isQueueFull =
         typeof error === 'object' &&
@@ -59,7 +59,7 @@ const releaseReservationSafely = async (reservationId: string) => {
 
       if (!isRetryable || attempt === maxRetries) {
         console.error('Failed to release login reservation:', error)
-        return
+        return false
       }
 
       await new Promise((resolve) =>
@@ -67,6 +67,8 @@ const releaseReservationSafely = async (reservationId: string) => {
       )
     }
   }
+
+  return false
 }
 
 export const signup = async (
@@ -166,27 +168,35 @@ export const login = async (
       password,
     })
 
-    let verified = false
+    const verified = await markLoginReservationVerified(
+      ip,
+      reservationId,
+    )
 
-    try {
-      verified = await markLoginReservationVerified(ip, reservationId)
+    if (!verified) {
+      console.error(
+        'Login reservation could not be marked as verified:',
+        reservationId,
+      )
 
-      if (!verified) {
-        console.error(
-          'Login reservation could not be marked as verified:',
-          reservationId,
-        )
-      }
-    } catch (error) {
-      console.error('Failed to mark login reservation as verified:', error)
+      await releaseReservationSafely(reservationId)
+
+      return res.status(500).json({
+        message: 'Unable to complete login. Please try again.',
+      })
     }
 
-    if (verified) {
-      try {
-        await recordSuccessfulLogin(ip, reservationId)
-      } catch (error) {
-        console.error('Failed to finalize successful login reservation:', error)
-      }
+    const recorded = await recordSuccessfulLogin(ip, reservationId)
+
+    if (!recorded) {
+      console.error(
+        'Login reservation could not be finalized:',
+        reservationId,
+      )
+
+      return res.status(500).json({
+        message: 'Unable to complete login. Please try again.',
+      })
     }
 
     return res.status(200).json({
@@ -207,7 +217,18 @@ export const login = async (
     if (error instanceof AuthError) {
       if (error.message === 'Invalid email or password') {
         try {
-          await recordFailedLogin(ip, reservationId)
+          const recorded = await recordFailedLogin(ip, reservationId)
+
+          if (!recorded) {
+            console.error(
+              'Login failure could not be recorded:',
+              reservationId,
+            )
+
+            return res.status(500).json({
+              message: 'Unable to process login. Please try again.',
+            })
+          }
         } catch (recordError) {
           console.error('Failed to record login attempt:', recordError)
 
@@ -229,6 +250,7 @@ export const login = async (
     }
 
     console.error('Login error:', error)
+    await releaseReservationSafely(reservationId)
 
     return res.status(500).json({
       message: 'Unable to process login. Please try again.',

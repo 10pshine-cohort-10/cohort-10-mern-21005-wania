@@ -23,6 +23,7 @@ CREATE TABLE IF NOT EXISTS login_attempt_reservations (
   status ENUM('pending', 'verified', 'failed', 'success', 'expired')
     NOT NULL DEFAULT 'expired',
   window_started_at BIGINT NOT NULL DEFAULT 0,
+  counted_as_failure BOOLEAN NOT NULL DEFAULT FALSE,
   INDEX (ip_address),
   INDEX idx_reservation_status_expiry (status, expires_at)
 );

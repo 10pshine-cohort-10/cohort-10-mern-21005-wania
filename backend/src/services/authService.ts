@@ -1,3 +1,4 @@
+
 import bcrypt from 'bcryptjs'
 import jwt from 'jsonwebtoken'
 import { RowDataPacket, ResultSetHeader } from 'mysql2'
@@ -12,9 +13,12 @@ export class AuthError extends Error {
 }
 
 export class LoginLookupError extends Error {
-  constructor() {
+  cause: unknown
+
+  constructor(cause: unknown) {
     super('Unable to look up user')
     this.name = 'LoginLookupError'
+    this.cause = cause
   }
 }
 
@@ -147,8 +151,8 @@ export const loginUser = async ({ email, password }: LoginData) => {
       )
 
       users = rows
-    } catch {
-      throw new LoginLookupError()
+    } catch (error) {
+      throw new LoginLookupError(error)
     }
 
     const user = users[0]

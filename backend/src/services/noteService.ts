@@ -1,4 +1,3 @@
-
 import { randomUUID } from 'crypto'
 import { ResultSetHeader, RowDataPacket } from 'mysql2'
 import type { PoolConnection } from 'mysql2/promise'
@@ -201,10 +200,20 @@ export const deleteNote = async (
       return { affectedRows: 0, trashToken: null }
     }
 
-    const note = notes[0]
+    const [requests] = await connection.execute<DeleteRequestRow[]>(
+      `SELECT id
+       FROM note_delete_requests
+       WHERE user_id = ? AND note_id = ? AND request_id = ?`,
+      [userId, noteId, deleteRequestId],
+    )
 
-    if (Boolean(note.deleted)) {
-      if (note.delete_request_id === deleteRequestId) {
+    if (requests.length > 0) {
+      const note = notes[0]
+
+      if (
+        Boolean(note.deleted) &&
+        note.delete_request_id === deleteRequestId
+      ) {
         await connection.commit()
 
         return {
@@ -217,24 +226,19 @@ export const deleteNote = async (
       return { affectedRows: 0, trashToken: null }
     }
 
-    const [requests] = await connection.execute<DeleteRequestRow[]>(
-      `SELECT id
-       FROM note_delete_requests
-       WHERE user_id = ? AND note_id = ? AND request_id = ?`,
-      [userId, noteId, deleteRequestId],
-    )
-
-    if (requests.length > 0) {
-      await connection.rollback()
-      return { affectedRows: 0, trashToken: null }
-    }
-
     await connection.execute(
       `INSERT INTO note_delete_requests
        (user_id, note_id, request_id)
        VALUES (?, ?, ?)`,
       [userId, noteId, deleteRequestId],
     )
+
+    const note = notes[0]
+
+    if (Boolean(note.deleted)) {
+      await connection.commit()
+      return { affectedRows: 0, trashToken: null }
+    }
 
     const trashToken = randomUUID()
 
