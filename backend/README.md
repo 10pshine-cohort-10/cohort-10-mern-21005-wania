@@ -12,11 +12,11 @@ The schema creates the following tables:
 
 - `users` - Stores registered user details.
 - `login_attempts` - Tracks failed login attempts.
-- `login_attempt_reservations` - Tracks login requests using reservation IDs, status, expiry time, and the original attempt window.
-- `notes` - Stores users' notes and their related information, including trash request IDs.
-- `note_delete_requests` - Stores previously processed delete request IDs to prevent old requests from deleting restored notes again.
+- `login_attempt_reservations` - Tracks login requests and their status.
+- `notes` - Stores users' notes and related information.
+- `note_delete_requests` - Stores processed delete request IDs to prevent old requests from deleting restored notes again.
 
-### Database Connection Pools
+## Database Connection Pools
 
 The backend uses separate MySQL connection pools for different operations:
 
@@ -24,7 +24,7 @@ The backend uses separate MySQL connection pools for different operations:
 - `loginAttemptDatabase.ts` - Handles failed login tracking and login reservations.
 - `notesDatabase.ts` - Handles Notes API database operations.
 
-Separate pools isolate database connections for authentication, login-attempt tracking, and notes operations.
+Separate pools keep authentication, login-attempt tracking, and notes operations independent.
 
 ## Environment Configuration
 
@@ -173,7 +173,7 @@ For both restore and permanent delete requests, include the token in the JSON re
 
 The token can be obtained from the move-to-trash response or the trash notes list. A stale token cannot be used to restore or permanently delete a different trash entry.
 
-### Health Check
+## Health Check
 
 | Method | Endpoint | Description |
 |---|---|---|
@@ -199,7 +199,7 @@ When an expired pending reservation is checked during a later login request, it 
 
 **Note:** An interrupted login with the correct password may also count as a failed attempt during recovery.
 
-A JWT is returned only after a successful login is recorded.
+After the user's credentials are verified, the server returns a JWT. Reservation finalization is handled separately and does not prevent a verified user from receiving a login token.
 
 ## Technologies Used
 

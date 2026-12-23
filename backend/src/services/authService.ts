@@ -1,4 +1,3 @@
-
 import bcrypt from 'bcryptjs'
 import jwt from 'jsonwebtoken'
 import { RowDataPacket, ResultSetHeader } from 'mysql2'
@@ -9,6 +8,13 @@ export class AuthError extends Error {
   constructor(message: string) {
     super(message)
     this.name = 'AuthError'
+  }
+}
+
+export class LoginLookupError extends Error {
+  constructor() {
+    super('Unable to look up user')
+    this.name = 'LoginLookupError'
   }
 }
 
@@ -130,12 +136,20 @@ export const loginUser = async ({ email, password }: LoginData) => {
       throw new AuthError('Password must not exceed 72 bytes')
     }
 
-    const [users] = await withQueueRetry(() =>
-      db.execute<UserRow[]>(
-        'SELECT id, name, email, password FROM users WHERE email = ?',
-        [email],
-      ),
-    )
+    let users: UserRow[]
+
+    try {
+      const [rows] = await withQueueRetry(() =>
+        db.execute<UserRow[]>(
+          'SELECT id, name, email, password FROM users WHERE email = ?',
+          [email],
+        ),
+      )
+
+      users = rows
+    } catch {
+      throw new LoginLookupError()
+    }
 
     const user = users[0]
 

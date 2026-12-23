@@ -14,7 +14,7 @@ type LoginAttemptRow = RowDataPacket & {
 type ReservationRow = RowDataPacket & {
   reservation_id: string
   window_started_at: number
-  status: 'pending' | 'failed' | 'success' | 'expired'
+  status: 'pending' | 'verified' | 'failed' | 'success' | 'expired'
 }
 
 type ReservationCountRow = RowDataPacket & {
@@ -190,6 +190,14 @@ export const checkLoginAttempts = async (
         const attempt = await getLoginAttempt(connection, ip)
         const now = Date.now()
 
+        // Remove completed reservations older than 7 days.
+        await connection.execute(
+          `DELETE FROM login_attempt_reservations
+           WHERE status IN ('verified', 'failed', 'success', 'expired')
+             AND expires_at < ?`,
+          [now - 7 * 24 * 60 * 60 * 1000],
+        )
+
         let failedAttempts = Number(attempt.failed_attempts)
         let firstAttemptAt = Number(attempt.first_attempt_at)
 
@@ -354,6 +362,73 @@ export const recordFailedLogin = async (
   })
 }
 
+export const markLoginReservationVerified = async (
+  ip: string,
+  reservationId: string,
+) => {
+  return withTransaction(async (connection) => {
+    const attempt = await getLoginAttempt(connection, ip)
+
+    const [reservations] = await connection.execute<ReservationRow[]>(
+      `SELECT reservation_id, window_started_at, status
+       FROM login_attempt_reservations
+       WHERE reservation_id = ? AND ip_address = ?
+       FOR UPDATE`,
+      [reservationId, ip],
+    )
+
+    const reservation = reservations[0]
+
+    if (!reservation) {
+      return false
+    }
+
+    if (
+      reservation.status === 'verified' ||
+      reservation.status === 'success'
+    ) {
+      return true
+    }
+
+    if (reservation.status === 'failed') {
+      const now = Date.now()
+      const firstAttemptAt = Number(attempt.first_attempt_at)
+
+      const belongsToCurrentWindow =
+        Number(reservation.window_started_at) === firstAttemptAt &&
+        now - firstAttemptAt < ATTEMPT_WINDOW
+
+      if (belongsToCurrentWindow) {
+        const failedAttempts = Math.max(
+          0,
+          Number(attempt.failed_attempts) - 1,
+        )
+
+        const blockedUntil =
+          failedAttempts < MAX_ATTEMPTS
+            ? null
+            : attempt.blocked_until
+
+        await connection.execute(
+          `UPDATE login_attempts
+           SET failed_attempts = ?, blocked_until = ?
+           WHERE ip_address = ?`,
+          [failedAttempts, blockedUntil, ip],
+        )
+      }
+    }
+
+    await connection.execute(
+      `UPDATE login_attempt_reservations
+       SET status = 'verified'
+       WHERE reservation_id = ? AND ip_address = ?`,
+      [reservationId, ip],
+    )
+
+    return true
+  })
+}
+
 export const recordSuccessfulLogin = async (
   ip: string,
   reservationId: string,
@@ -371,14 +446,22 @@ export const recordSuccessfulLogin = async (
 
     const reservation = reservations[0]
 
-    if (!reservation || reservation.status !== 'pending') {
+    if (!reservation) {
+      return false
+    }
+
+    if (reservation.status === 'success') {
+      return true
+    }
+
+    if (reservation.status !== 'verified') {
       return false
     }
 
     await connection.execute(
       `UPDATE login_attempt_reservations
        SET status = 'success'
-       WHERE reservation_id = ? AND status = 'pending'`,
+       WHERE reservation_id = ? AND status = 'verified'`,
       [reservationId],
     )
 

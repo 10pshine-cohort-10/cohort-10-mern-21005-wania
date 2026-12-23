@@ -20,7 +20,11 @@ CREATE TABLE IF NOT EXISTS login_attempt_reservations (
   reservation_id CHAR(36) PRIMARY KEY,
   ip_address VARCHAR(45) NOT NULL,
   expires_at BIGINT NOT NULL,
-  INDEX (ip_address)
+  status ENUM('pending', 'verified', 'failed', 'success', 'expired')
+    NOT NULL DEFAULT 'expired',
+  window_started_at BIGINT NOT NULL DEFAULT 0,
+  INDEX (ip_address),
+  INDEX idx_reservation_status_expiry (status, expires_at)
 );
 
 CREATE TABLE IF NOT EXISTS notes (

@@ -2,6 +2,7 @@
 import { Request, Response } from 'express'
 import {
   AuthError,
+  LoginLookupError,
   signupUser,
   loginUser,
   getUserById,
@@ -9,6 +10,7 @@ import {
 import {
   recordFailedLogin,
   recordSuccessfulLogin,
+  markLoginReservationVerified,
   releaseLoginReservation,
   LoginReservationLocals,
 } from '../middleware/loginAttemptMiddleware'
@@ -164,12 +166,27 @@ export const login = async (
       password,
     })
 
-    const recorded = await recordSuccessfulLogin(ip, reservationId)
+    let verified = false
 
-    if (!recorded) {
-      return res.status(500).json({
-        message: 'Unable to complete login. Please try again.',
-      })
+    try {
+      verified = await markLoginReservationVerified(ip, reservationId)
+
+      if (!verified) {
+        console.error(
+          'Login reservation could not be marked as verified:',
+          reservationId,
+        )
+      }
+    } catch (error) {
+      console.error('Failed to mark login reservation as verified:', error)
+    }
+
+    if (verified) {
+      try {
+        await recordSuccessfulLogin(ip, reservationId)
+      } catch (error) {
+        console.error('Failed to finalize successful login reservation:', error)
+      }
     }
 
     return res.status(200).json({
@@ -177,6 +194,16 @@ export const login = async (
       ...result,
     })
   } catch (error) {
+    if (error instanceof LoginLookupError) {
+      await releaseReservationSafely(reservationId)
+
+      console.error('Login database lookup error:', error)
+
+      return res.status(500).json({
+        message: 'Unable to process login. Please try again.',
+      })
+    }
+
     if (error instanceof AuthError) {
       if (error.message === 'Invalid email or password') {
         try {
@@ -184,7 +211,6 @@ export const login = async (
         } catch (recordError) {
           console.error('Failed to record login attempt:', recordError)
 
-          // Keep the pending reservation for recovery.
           return res.status(500).json({
             message: 'Unable to process login. Please try again.',
           })
@@ -202,8 +228,6 @@ export const login = async (
       })
     }
 
-    // Keep the pending reservation if the login outcome is unknown.
-    // Recovery will handle it after the reservation expires.
     console.error('Login error:', error)
 
     return res.status(500).json({
