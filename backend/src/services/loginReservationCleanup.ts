@@ -22,10 +22,14 @@ const cleanOldReservations = async () => {
     while (true) {
       const [result] = await db.execute<ResultSetHeader>(
         `DELETE FROM login_attempt_reservations
-         WHERE settled_at IS NOT NULL
-           AND settled_at < ?
+         WHERE status <> 'pending'
+           AND (
+             (settled_at IS NOT NULL AND settled_at < ?)
+             OR
+             (settled_at IS NULL AND expires_at < ?)
+           )
          LIMIT ${BATCH_SIZE}`,
-        [cutoff],
+        [cutoff, cutoff],
       )
 
       totalDeleted += result.affectedRows

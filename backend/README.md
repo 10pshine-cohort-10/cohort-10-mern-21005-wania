@@ -2,11 +2,11 @@
 
 ## Database Setup
 
-1. Create a database named `notes_app` in MySQL.
+1. Create a fresh database named `notes_app` in MySQL.
 2. Open MySQL Workbench and connect to your server.
 3. Select `notes_app` from the SCHEMAS panel.
 4. Open the `database/schema.sql` file.
-5. Run the SQL script to create the required tables.
+5. Run the complete SQL script to create all required tables.
 
 The schema creates the following tables:
 
@@ -15,17 +15,6 @@ The schema creates the following tables:
 - `login_attempt_reservations` - Tracks login requests and their status.
 - `notes` - Stores users' notes and related information.
 - `note_delete_requests` - Stores processed delete request IDs to prevent old requests from deleting restored notes again.
-
-### Updating an Existing Database
-
-If you already have the database created, add the `settled_at` column to the `login_attempt_reservations` table by running:
-
-```sql
-ALTER TABLE login_attempt_reservations
-ADD COLUMN settled_at BIGINT DEFAULT NULL;
-```
-
-Run this statement only once if the column does not already exist.
 
 ## Database Connection Pools
 

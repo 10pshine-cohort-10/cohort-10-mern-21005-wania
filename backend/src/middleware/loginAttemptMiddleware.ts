@@ -195,14 +195,19 @@ export const checkLoginAttempts = async (
       async (connection) => {
         const attempt = await getLoginAttempt(connection, ip)
         const now = Date.now()
+        const cutoff = now - 7 * 24 * 60 * 60 * 1000
 
         await connection.execute(
           `DELETE FROM login_attempt_reservations
            WHERE ip_address = ?
-             AND settled_at IS NOT NULL
-             AND settled_at < ?
+             AND status <> 'pending'
+             AND (
+               (settled_at IS NOT NULL AND settled_at < ?)
+               OR
+               (settled_at IS NULL AND expires_at < ?)
+             )
            LIMIT 100`,
-          [ip, now - 7 * 24 * 60 * 60 * 1000],
+          [ip, cutoff, cutoff],
         )
 
         let failedAttempts = Number(attempt.failed_attempts)
