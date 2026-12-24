@@ -186,17 +186,20 @@ export const login = async (
       })
     }
 
-    const recorded = await recordSuccessfulLogin(ip, reservationId)
+    try {
+      const recorded = await recordSuccessfulLogin(ip, reservationId)
 
-    if (!recorded) {
+      if (!recorded) {
+        console.error(
+          'Login reservation could not be finalized:',
+          reservationId,
+        )
+      }
+    } catch (finalizationError) {
       console.error(
-        'Login reservation could not be finalized:',
-        reservationId,
+        'Login reservation finalization failed:',
+        finalizationError,
       )
-
-      return res.status(500).json({
-        message: 'Unable to complete login. Please try again.',
-      })
     }
 
     return res.status(200).json({

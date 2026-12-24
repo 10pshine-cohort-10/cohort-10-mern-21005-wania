@@ -13,6 +13,7 @@ type LoginAttemptRow = RowDataPacket & {
 
 type ReservationRow = RowDataPacket & {
   reservation_id: string
+  ip_address: string
   window_started_at: number
   status: 'pending' | 'verified' | 'failed' | 'success' | 'expired'
   counted_as_failure: number | boolean
@@ -310,16 +311,89 @@ export const checkLoginAttempts = async (
 export const releaseLoginReservation = async (
   reservationId: string,
 ) => {
-  try {
-    await db.execute(
-      `UPDATE login_attempt_reservations
-       SET status = 'expired'
-       WHERE reservation_id = ? AND status = 'pending'`,
+  const [rows] = await db.execute<ReservationRow[]>(
+    `SELECT reservation_id, ip_address, window_started_at,
+            status, counted_as_failure
+     FROM login_attempt_reservations
+     WHERE reservation_id = ?`,
+    [reservationId],
+  )
+
+  const reservation = rows[0]
+
+  if (!reservation) {
+    return
+  }
+
+  await withTransaction(async (connection) => {
+    const attempt = await getLoginAttempt(
+      connection,
+      reservation.ip_address,
+    )
+
+    const [reservations] = await connection.execute<ReservationRow[]>(
+      `SELECT reservation_id, ip_address, window_started_at,
+              status, counted_as_failure
+       FROM login_attempt_reservations
+       WHERE reservation_id = ?
+       FOR UPDATE`,
       [reservationId],
     )
-  } catch (error) {
-    throw error
-  }
+
+    const currentReservation = reservations[0]
+
+    if (!currentReservation) {
+      return
+    }
+
+    if (currentReservation.status === 'pending') {
+      await connection.execute(
+        `UPDATE login_attempt_reservations
+         SET status = 'expired'
+         WHERE reservation_id = ? AND status = 'pending'`,
+        [reservationId],
+      )
+      return
+    }
+
+    const belongsToCurrentWindow =
+      Number(currentReservation.window_started_at) ===
+      Number(attempt.first_attempt_at)
+
+    const wasCounted =
+      Number(currentReservation.counted_as_failure) === 1
+
+    if (
+      currentReservation.status === 'failed' &&
+      wasCounted &&
+      belongsToCurrentWindow
+    ) {
+      const failedAttempts = Math.max(
+        0,
+        Number(attempt.failed_attempts) - 1,
+      )
+
+      const blockedUntil =
+        failedAttempts < MAX_ATTEMPTS
+          ? null
+          : attempt.blocked_until
+
+      await connection.execute(
+        `UPDATE login_attempts
+         SET failed_attempts = ?, blocked_until = ?
+         WHERE ip_address = ?`,
+        [failedAttempts, blockedUntil, reservation.ip_address],
+      )
+
+      await connection.execute(
+        `UPDATE login_attempt_reservations
+         SET status = 'expired',
+             counted_as_failure = FALSE
+         WHERE reservation_id = ?`,
+        [reservationId],
+      )
+    }
+  })
 }
 
 export const recordFailedLogin = async (
@@ -374,33 +448,28 @@ export const recordFailedLogin = async (
         blockedUntil = null
       }
 
-      let countedAsFailure = false
+      failedAttempts += 1
 
-      if (blockedUntil === null) {
-        failedAttempts += 1
-        countedAsFailure = true
-
-        if (failedAttempts >= MAX_ATTEMPTS) {
-          blockedUntil = now + BLOCK_DURATION
-        }
-
-        await connection.execute(
-          `UPDATE login_attempts
-           SET failed_attempts = ?,
-               first_attempt_at = ?,
-               blocked_until = ?
-           WHERE ip_address = ?`,
-          [failedAttempts, firstAttemptAt, blockedUntil, ip],
-        )
+      if (failedAttempts >= MAX_ATTEMPTS && blockedUntil === null) {
+        blockedUntil = now + BLOCK_DURATION
       }
+
+      await connection.execute(
+        `UPDATE login_attempts
+         SET failed_attempts = ?,
+             first_attempt_at = ?,
+             blocked_until = ?
+         WHERE ip_address = ?`,
+        [failedAttempts, firstAttemptAt, blockedUntil, ip],
+      )
 
       await connection.execute(
         `UPDATE login_attempt_reservations
          SET status = 'failed',
              window_started_at = ?,
-             counted_as_failure = ?
+             counted_as_failure = TRUE
          WHERE reservation_id = ?`,
-        [firstAttemptAt, countedAsFailure, reservationId],
+        [firstAttemptAt, reservationId],
       )
 
       return true
