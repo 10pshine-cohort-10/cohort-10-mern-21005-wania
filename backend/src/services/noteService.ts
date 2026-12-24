@@ -228,6 +228,13 @@ export const deleteNote = async (
     }
 
     if (Boolean(note.deleted)) {
+      await connection.execute(
+        `INSERT INTO note_delete_requests
+         (user_id, note_id, request_id)
+         VALUES (?, ?, ?)`,
+        [userId, noteId, deleteRequestId],
+      )
+
       await connection.commit()
       return { affectedRows: 0, trashToken: null }
     }
