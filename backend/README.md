@@ -197,9 +197,9 @@ Login requests are tracked using database reservations. Each reservation has a s
 
 When a login request finishes, its reservation is marked as settled. This records that the login operation has completed, separately from its expiry time.
 
-If an expired pending reservation is checked during a later login request, it is counted as a failed attempt if it belongs to the current 15-minute window.
+If a pending reservation expires before the login request finishes, it is marked as `expired` and is not automatically counted as a failed login attempt.
 
-**Note:** An interrupted login with the correct password may also count as a failed attempt during recovery.
+If the user submits an incorrect password, the failed attempt is still recorded, even if the reservation has expired.
 
 After the user's credentials are verified, the server returns a JWT. Reservation finalization is handled separately and does not prevent a verified user from receiving a login token.
 
@@ -207,10 +207,12 @@ After the user's credentials are verified, the server returns a JWT. Reservation
 
 The backend runs a scheduled cleanup process for old login reservations.
 
-- Only reservations with a non-null `settled_at` value are eligible for deletion.
-- Settled reservations are retained for seven days.
+- Settled reservations are eligible for deletion seven days after settlement.
+- Unsettled reservations with a terminal status (`verified`, `failed`, `success`, or `expired`) are eligible for deletion seven days after expiry.
+- Pending reservations are preserved by the cleanup process.
 - Deletion is performed in batches to limit database workload.
-- Unsettled reservations are not deleted by this cleanup process.
+
+The per-IP cleanup process follows the same retention rules.
 
 ## Technologies Used
 

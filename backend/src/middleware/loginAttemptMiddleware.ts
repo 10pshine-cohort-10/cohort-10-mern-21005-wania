@@ -121,13 +121,9 @@ const recoverExpiredReservations = async (
   connection: PoolConnection,
   ip: string,
   now: number,
-  firstAttemptAt: number,
-  failedAttempts: number,
-  blockedUntil: number | null,
 ) => {
   const [reservations] = await connection.execute<ReservationRow[]>(
-    `SELECT reservation_id, window_started_at, status,
-            counted_as_failure
+    `SELECT reservation_id
      FROM login_attempt_reservations
      WHERE ip_address = ?
        AND status = 'pending'
@@ -136,50 +132,14 @@ const recoverExpiredReservations = async (
     [ip, now],
   )
 
-  let updatedFailedAttempts = failedAttempts
-  let updatedBlockedUntil = blockedUntil
-
   for (const reservation of reservations) {
-    const belongsToCurrentWindow =
-      Number(reservation.window_started_at) === firstAttemptAt &&
-      now >= firstAttemptAt &&
-      now - firstAttemptAt < ATTEMPT_WINDOW
-
-    if (belongsToCurrentWindow && updatedBlockedUntil === null) {
-      updatedFailedAttempts += 1
-
-      if (updatedFailedAttempts >= MAX_ATTEMPTS) {
-        updatedBlockedUntil = now + BLOCK_DURATION
-      }
-
-      await connection.execute(
-        `UPDATE login_attempts
-         SET failed_attempts = ?, blocked_until = ?
-         WHERE ip_address = ?`,
-        [updatedFailedAttempts, updatedBlockedUntil, ip],
-      )
-
-      await connection.execute(
-        `UPDATE login_attempt_reservations
-         SET status = 'failed',
-             counted_as_failure = TRUE
-         WHERE reservation_id = ? AND status = 'pending'`,
-        [reservation.reservation_id],
-      )
-    } else {
-      await connection.execute(
-        `UPDATE login_attempt_reservations
-         SET status = 'expired',
-             counted_as_failure = FALSE
-         WHERE reservation_id = ? AND status = 'pending'`,
-        [reservation.reservation_id],
-      )
-    }
-  }
-
-  return {
-    failedAttempts: updatedFailedAttempts,
-    blockedUntil: updatedBlockedUntil,
+    await connection.execute(
+      `UPDATE login_attempt_reservations
+       SET status = 'expired',
+           counted_as_failure = FALSE
+       WHERE reservation_id = ? AND status = 'pending'`,
+      [reservation.reservation_id],
+    )
   }
 }
 
@@ -236,17 +196,11 @@ export const checkLoginAttempts = async (
           )
         }
 
-        const recovered = await recoverExpiredReservations(
+        await recoverExpiredReservations(
           connection,
           ip,
           now,
-          firstAttemptAt,
-          failedAttempts,
-          blockedUntil,
         )
-
-        failedAttempts = recovered.failedAttempts
-        blockedUntil = recovered.blockedUntil
 
         if (blockedUntil !== null && now < blockedUntil) {
           return { blocked: true }
