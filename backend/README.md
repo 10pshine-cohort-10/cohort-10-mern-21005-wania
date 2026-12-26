@@ -11,20 +11,18 @@
 The schema creates the following tables:
 
 - `users` - Stores registered user details.
-- `login_attempts` - Tracks failed login attempts.
-- `login_attempt_reservations` - Tracks login requests and their status.
+- `login_attempts` - Tracks failed login attempts by IP address.
 - `notes` - Stores users' notes and related information.
-- `note_delete_requests` - Stores processed delete request IDs to prevent old requests from deleting restored notes again.
+- `note_delete_requests` - Stores processed delete request IDs to prevent delayed requests from deleting restored notes again.
 
 ## Database Connection Pools
 
 The backend uses separate MySQL connection pools for different operations:
 
-- `database.ts` - Handles authentication queries such as signup, login, and user profile requests.
-- `loginAttemptDatabase.ts` - Handles failed login tracking and login reservations.
+- `database.ts` - Handles authentication queries, login-attempt tracking, and user profile requests.
 - `notesDatabase.ts` - Handles Notes API database operations.
 
-Separate pools keep authentication, login-attempt tracking, and notes operations independent.
+The authentication and login-attempt operations share one connection pool, while notes operations use a separate pool.
 
 ## Environment Configuration
 
@@ -40,10 +38,12 @@ DB_USER=root
 DB_PASSWORD=your_mysql_password
 DB_NAME=notes_app
 
-JWT_SECRET=your_secret_key
+JWT_SECRET=your_unique_secure_secret
 ```
 
-Use your own MySQL password and a secure JWT secret.
+Use your own MySQL password and a strong, randomly generated JWT secret.
+
+**Important:** If you replace the database and want to invalidate existing login tokens, generate a new `JWT_SECRET`. Tokens signed with the previous secret will no longer be accepted, and users will need to log in again.
 
 ## Install Dependencies
 
@@ -65,6 +65,22 @@ The backend runs at:
 
 `http://localhost:5000`
 
+## Build and Start
+
+To compile the TypeScript code:
+
+```bash
+npm run build
+```
+
+To start the compiled backend:
+
+```bash
+npm start
+```
+
+Run the build command before starting the compiled version.
+
 ## API Endpoints
 
 ### Authentication
@@ -74,6 +90,10 @@ The backend runs at:
 | POST | `/api/auth/signup` | Register a new user |
 | POST | `/api/auth/login` | Log in a user |
 | GET | `/api/auth/me` | Get the currently authenticated user's details |
+
+Signup and login are public endpoints. The `/api/auth/me` endpoint requires a valid Bearer token.
+
+After successful login, the server returns a JWT token that expires after one day.
 
 ### Notes
 
@@ -91,6 +111,22 @@ All notes endpoints require authentication using a Bearer token.
 | DELETE | `/api/notes/:id` | Move a note to trash |
 | DELETE | `/api/notes/:id/permanent` | Permanently delete a note |
 
+### Create and Update Notes
+
+Creating and updating a note requires the following JSON fields:
+
+```json
+{
+  "title": "My Note",
+  "content": "<p>Note content</p>",
+  "tag": "Study",
+  "color": "blue",
+  "paperStyle": "Lined"
+}
+```
+
+All five fields are required. The title cannot be empty.
+
 ### Pagination
 
 The active notes and trash endpoints support pagination.
@@ -98,6 +134,7 @@ The active notes and trash endpoints support pagination.
 - Each page returns up to 20 notes.
 - The default page is 1.
 - Use the `page` query parameter to request another page.
+- Invalid page values are treated as page 1.
 
 Examples:
 
@@ -153,6 +190,8 @@ When moving a note to trash, include the `X-Delete-Request-ID` header.
 X-Delete-Request-ID: your-unique-request-id
 ```
 
+The request ID must be a non-empty string with a maximum length of 36 characters.
+
 Use the same request ID when retrying the same delete operation. Generate a new ID for a new delete operation.
 
 Previously processed request IDs are stored in the `note_delete_requests` table. This includes requests received while a note is already in Trash. Recording these requests prevents a delayed retry from moving a restored note back into Trash.
@@ -177,7 +216,9 @@ The token can be obtained from the move-to-trash response or the trash notes lis
 
 | Method | Endpoint | Description |
 |---|---|---|
-| GET | `/api/health` | Check backend server status |
+| GET | `/api/health` | Check whether the backend server is responding |
+
+The health check does not verify the database connection.
 
 ## Authentication
 
@@ -189,30 +230,18 @@ For protected endpoints, include the token in the request header:
 Authorization: Bearer your_token
 ```
 
+The token is valid for one day. Requests with missing, invalid, or expired tokens are rejected.
+
 ## Login Attempt Tracking
 
-The application allows five failed login attempts within a 15-minute window for each IP address.
+The application tracks failed login attempts by IP address.
 
-Login requests are tracked using database reservations. Each reservation has a status, an expiry time, and a `settled_at` value.
+- Users can make up to five failed login attempts.
+- After five failed attempts, the IP address is blocked for 10 minutes.
+- When the block expires, the failed-attempt count is reset.
+- After a successful login, the failed-attempt count is also reset.
 
-When a login request finishes, its reservation is marked as settled. This records that the login operation has completed, separately from its expiry time.
-
-If a pending reservation expires before the login request finishes, it is marked as `expired` and is not automatically counted as a failed login attempt.
-
-If the user submits an incorrect password, the failed attempt is still recorded, even if the reservation has expired.
-
-After the user's credentials are verified, the server returns a JWT. Reservation finalization is handled separately and does not prevent a verified user from receiving a login token.
-
-### Login Reservation Cleanup
-
-The backend runs a scheduled cleanup process for old login reservations.
-
-- Settled reservations are eligible for deletion seven days after settlement.
-- Unsettled reservations with a terminal status (`verified`, `failed`, `success`, or `expired`) are eligible for deletion seven days after expiry.
-- Pending reservations are preserved by the cleanup process.
-- Deletion is performed in batches to limit database workload.
-
-The per-IP cleanup process follows the same retention rules.
+Login attempts are stored in the `login_attempts` table.
 
 ## Technologies Used
 
@@ -221,3 +250,6 @@ The per-IP cleanup process follows the same retention rules.
 - TypeScript
 - MySQL
 - JSON Web Tokens (JWT)
+- bcryptjs
+- mysql2
+- dotenv

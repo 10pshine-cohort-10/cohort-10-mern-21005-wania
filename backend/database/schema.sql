@@ -1,4 +1,3 @@
-
 CREATE TABLE IF NOT EXISTS users (
   id INT NOT NULL AUTO_INCREMENT,
   name VARCHAR(100) NOT NULL,
@@ -11,23 +10,9 @@ CREATE TABLE IF NOT EXISTS users (
 
 CREATE TABLE IF NOT EXISTS login_attempts (
   ip_address VARCHAR(45) PRIMARY KEY,
-  failed_attempts INT DEFAULT 0,
-  first_attempt_at BIGINT NOT NULL,
+  failed_attempts INT NOT NULL DEFAULT 0,
   blocked_until BIGINT DEFAULT NULL
-);
-
-CREATE TABLE IF NOT EXISTS login_attempt_reservations (
-  reservation_id CHAR(36) PRIMARY KEY,
-  ip_address VARCHAR(45) NOT NULL,
-  expires_at BIGINT NOT NULL,
-  status ENUM('pending', 'verified', 'failed', 'success', 'expired')
-    NOT NULL DEFAULT 'expired',
-  window_started_at BIGINT NOT NULL DEFAULT 0,
-  counted_as_failure BOOLEAN NOT NULL DEFAULT FALSE,
-  settled_at BIGINT DEFAULT NULL,
-  INDEX (ip_address),
-  INDEX idx_reservation_status_expiry (status, expires_at)
-);
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS notes (
   id INT AUTO_INCREMENT PRIMARY KEY,
