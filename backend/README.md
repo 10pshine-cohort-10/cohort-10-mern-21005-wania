@@ -2,26 +2,239 @@
 
 ## Database Setup
 
-1. Create a database named `notes_app` in MySQL.
+1. Create a fresh database named `notes_app` in MySQL.
 2. Open MySQL Workbench and connect to your server.
 3. Select `notes_app` from the SCHEMAS panel.
 4. Open the `database/schema.sql` file.
-5. Run the SQL script to create the required tables.
+5. Run the complete SQL script to create the required tables.
+
+The schema creates the following tables:
+
+- `users` - Stores registered user details.
+- `notes` - Stores users' notes and related information.
+
+## Database Connection
+
+The backend uses one shared MySQL connection pool:
+
+- `database.ts` - Handles authentication, user profile, and notes database operations.
+
+The connection pool settings are configured in `src/config/database.ts`.
+
+## Environment Configuration
+
+1. Create a `.env` file in the backend root directory.
+2. Copy the contents of `.env.example` into `.env`.
+3. Update the values according to your local configuration.
+
+```env
+PORT=5000
+
+DB_HOST=localhost
+DB_USER=root
+DB_PASSWORD=your_mysql_password
+DB_NAME=notes_app
+
+JWT_SECRET=your_unique_secure_secret
+```
+
+Use your own MySQL password and a strong, randomly generated JWT secret.
+
+**Important:** If you generate a new `JWT_SECRET`, existing login tokens will no longer be accepted, and users will need to log in again.
+
+## Install Dependencies
+
+Open the backend folder in the terminal and run:
+
+```bash
+npm install
+```
 
 ## Run Backend
 
-1. Open the backend folder in the terminal.
-2. Install the required packages:
+Start the development server:
 
-   ```
-   npm install
-   ```
+```bash
+npm run dev
+```
 
-3. Create a `.env` file and add your database and JWT settings.
-4. Start the backend:
+The backend runs at:
 
-   ```
-   npm run dev
-   ```
+`http://localhost:5000`
 
-The backend runs at `http://localhost:5000`.
+The server checks the MySQL connection before starting.
+
+## Build and Start
+
+To compile the TypeScript code:
+
+```bash
+npm run build
+```
+
+To start the compiled backend:
+
+```bash
+npm start
+```
+
+Run the build command before starting the compiled version.
+
+## API Endpoints
+
+### Authentication
+
+| Method | Endpoint | Description |
+|---|---|---|
+| POST | `/api/auth/signup` | Register a new user |
+| POST | `/api/auth/login` | Log in a user |
+| GET | `/api/auth/me` | Get the currently authenticated user's details |
+
+Signup and login are public endpoints. The `/api/auth/me` endpoint requires a valid Bearer token.
+
+After successful login, the server returns a JWT token that expires after one day.
+
+### Password Validation
+
+Passwords must not exceed 72 bytes. Passwords exceeding this limit are rejected during signup and login.
+
+Login responses use the following status codes:
+
+- `200` - Login successful.
+- `400` - Missing fields or password exceeds 72 bytes.
+- `401` - Invalid email or password.
+- `500` - Unexpected server error.
+
+### Notes
+
+All notes endpoints require authentication using a Bearer token.
+
+| Method | Endpoint | Description |
+|---|---|---|
+| POST | `/api/notes` | Create a note |
+| GET | `/api/notes` | Get active notes |
+| GET | `/api/notes/trash` | Get trashed notes |
+| PUT | `/api/notes/:id` | Update a note |
+| PATCH | `/api/notes/:id/favourite` | Set note favourite status |
+| PATCH | `/api/notes/:id/pin` | Set note pin status |
+| PATCH | `/api/notes/:id/restore` | Restore a note from trash |
+| DELETE | `/api/notes/:id` | Move a note to trash |
+| DELETE | `/api/notes/:id/permanent` | Permanently delete a note |
+
+### Create and Update Notes
+
+Creating and updating a note requires the following JSON fields:
+
+```json
+{
+  "title": "My Note",
+  "content": "<p>Note content</p>",
+  "tag": "Study",
+  "color": "blue",
+  "paperStyle": "Lined"
+}
+```
+
+All five fields are required. The title cannot be empty.
+
+### Pagination
+
+The active notes and trash endpoints support pagination.
+
+- Each page returns up to 20 notes.
+- The default page is 1.
+- Use the `page` query parameter to request another page.
+- Invalid page values are treated as page 1.
+
+Examples:
+
+```http
+GET /api/notes?page=1
+GET /api/notes?page=2
+GET /api/notes/trash?page=1
+```
+
+### Favourite and Pin
+
+The favourite and pin endpoints require a Boolean value in the JSON request body.
+
+Set a note as favourite:
+
+```json
+{
+  "favourite": true
+}
+```
+
+Remove a note from favourites:
+
+```json
+{
+  "favourite": false
+}
+```
+
+Set a note as pinned:
+
+```json
+{
+  "pinned": true
+}
+```
+
+Unpin a note:
+
+```json
+{
+  "pinned": false
+}
+```
+
+These endpoints set the provided status rather than automatically toggling it.
+
+### Trash Token
+
+When a note is moved to trash, the API returns a `trashToken`.
+
+The token is required when restoring or permanently deleting that note.
+
+For both restore and permanent delete requests, include the token in the JSON request body:
+
+```json
+{
+  "trashToken": "your_trash_token"
+}
+```
+
+The token can be obtained from the move-to-trash response or the trash notes list. A stale token cannot be used to restore or permanently delete a different trash entry.
+
+## Health Check
+
+| Method | Endpoint | Description |
+|---|---|---|
+| GET | `/api/health` | Check whether the backend server is responding |
+
+The health check confirms that the server is responding. It does not independently check the database connection.
+
+## Authentication
+
+After successful login, the server returns a JWT token.
+
+For protected endpoints, include the token in the request header:
+
+```http
+Authorization: Bearer your_token
+```
+
+The token is valid for one day. Requests with missing, invalid, or expired tokens are rejected.
+
+## Technologies Used
+
+- Node.js
+- Express.js
+- TypeScript
+- MySQL
+- JSON Web Tokens (JWT)
+- bcryptjs
+- mysql2
+- dotenv

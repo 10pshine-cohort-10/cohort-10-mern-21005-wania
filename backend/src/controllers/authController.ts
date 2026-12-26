@@ -1,15 +1,10 @@
-
 import { Request, Response } from 'express'
 import {
   AuthError,
   signupUser,
   loginUser,
+  getUserById,
 } from '../services/authService'
-import {
-  recordFailedLogin,
-  releaseLoginReservation,
-  LoginReservationLocals,
-} from '../middleware/loginAttemptMiddleware'
 
 type SignupRequest = {
   name?: string
@@ -22,41 +17,8 @@ type LoginRequest = {
   password?: string
 }
 
-const releaseReservationSafely = async (reservationId: string) => {
-  const maxRetries = 3
-
-  for (let attempt = 1; attempt <= maxRetries; attempt++) {
-    try {
-      await releaseLoginReservation(reservationId)
-      return
-    } catch (error) {
-      const isRetryable =
-        typeof error === 'object' &&
-        error !== null &&
-        'code' in error &&
-        typeof error.code === 'string' &&
-        [
-          'ER_LOCK_DEADLOCK',
-          'ER_LOCK_WAIT_TIMEOUT',
-          'PROTOCOL_CONNECTION_LOST',
-          'ECONNRESET',
-          'ETIMEDOUT',
-        ].includes(error.code)
-
-      if (!isRetryable || attempt === maxRetries) {
-        console.error('Failed to release login reservation:', error)
-        return
-      }
-
-      await new Promise((resolve) =>
-        setTimeout(resolve, attempt * 100),
-      )
-    }
-  }
-}
-
 export const signup = async (
-  req: Request<{}, {}, SignupRequest>,
+  req: Request<{}, unknown, SignupRequest>,
   res: Response,
 ) => {
   if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body)) {
@@ -76,56 +38,44 @@ export const signup = async (
     !password
   ) {
     return res.status(400).json({
-      message: 'Name, email, and password are required',
+      message: 'Please enter your name, email, and password.',
     })
   }
 
   try {
     const user = await signupUser({
       name: name.trim(),
-      email: email.trim(),
+      email: email.trim().toLowerCase(),
       password,
     })
 
     return res.status(201).json({
-      message: 'User registered successfully',
+      message: 'Account created successfully.',
       user,
     })
   } catch (error) {
     if (error instanceof AuthError) {
-      return res.status(400).json({
-        message: error.message,
-      })
+      const message =
+        error.message === 'Email is already registered'
+          ? 'This email is already registered.'
+          : error.message
+
+      return res.status(400).json({ message })
     }
 
     console.error('Signup error:', error)
 
     return res.status(500).json({
-      message: 'Unable to register user. Please try again.',
+      message: 'Something went wrong. Please try again.',
     })
   }
 }
 
 export const login = async (
-  req: Request<{}, {}, LoginRequest>,
-  res: Response<unknown, LoginReservationLocals>,
+  req: Request<{}, unknown, LoginRequest>,
+  res: Response,
 ) => {
-  const reservationId = res.locals.loginReservationId
-  const ip = res.locals.loginAttemptIp
-
-  if (!reservationId || !ip) {
-    if (reservationId) {
-      await releaseReservationSafely(reservationId)
-    }
-
-    return res.status(500).json({
-      message: 'Unable to process login. Please try again.',
-    })
-  }
-
   if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body)) {
-    await releaseReservationSafely(reservationId)
-
     return res.status(400).json({
       message: 'Invalid request body',
     })
@@ -139,57 +89,63 @@ export const login = async (
     !email.trim() ||
     !password
   ) {
-    await releaseReservationSafely(reservationId)
-
     return res.status(400).json({
-      message: 'Email and password are required',
+      message: 'Please enter your email and password.',
     })
   }
 
   try {
     const result = await loginUser({
-      email: email.trim(),
+      email: email.trim().toLowerCase(),
       password,
     })
 
-    await releaseReservationSafely(reservationId)
-
     return res.status(200).json({
-      message: 'Login successful',
+      message: 'Login successful.',
       ...result,
     })
   } catch (error) {
     if (error instanceof AuthError) {
-      if (error.message === 'Invalid email or password') {
-        try {
-          await recordFailedLogin(ip, reservationId)
-        } catch (recordError) {
-          console.error('Failed to record login attempt:', recordError)
-          await releaseReservationSafely(reservationId)
+      const statusCode =
+        error.message === 'Password must not exceed 72 bytes'
+          ? 400
+          : 401
 
-          return res.status(500).json({
-            message: 'Unable to process login. Please try again.',
-          })
-        }
-
-        return res.status(401).json({
-          message: error.message,
-        })
-      }
-
-      await releaseReservationSafely(reservationId)
-
-      return res.status(400).json({
-        message: error.message,
+      return res.status(statusCode).json({
+        message:
+          error.message === 'Invalid email or password'
+            ? 'Invalid email or password.'
+            : error.message,
       })
     }
-
-    await releaseReservationSafely(reservationId)
 
     console.error('Login error:', error)
 
     return res.status(500).json({
-      message: 'Unable to process login. Please try again.',
+      message: 'Something went wrong. Please try again.',
+    })
+  }
+}
+
+export const getCurrentUser = async (
+  req: Request,
+  res: Response,
+) => {
+  try {
+    const user = await getUserById(req.userId!)
+
+    return res.status(200).json({ user })
+  } catch (error) {
+    if (error instanceof AuthError) {
+      return res.status(404).json({
+        message: 'User not found.',
+      })
+    }
+
+    console.error('Get current user error:', error)
+
+    return res.status(500).json({
+      message: 'Something went wrong. Please try again.',
     })
   }
 }
