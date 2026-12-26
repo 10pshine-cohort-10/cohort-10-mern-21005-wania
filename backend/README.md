@@ -6,23 +6,20 @@
 2. Open MySQL Workbench and connect to your server.
 3. Select `notes_app` from the SCHEMAS panel.
 4. Open the `database/schema.sql` file.
-5. Run the complete SQL script to create all required tables.
+5. Run the complete SQL script to create the required tables.
 
 The schema creates the following tables:
 
 - `users` - Stores registered user details.
-- `login_attempts` - Tracks failed login attempts by IP address.
 - `notes` - Stores users' notes and related information.
-- `note_delete_requests` - Stores processed delete request IDs to prevent delayed requests from deleting restored notes again.
 
-## Database Connection Pools
+## Database Connection
 
-The backend uses separate MySQL connection pools for different operations:
+The backend uses one shared MySQL connection pool:
 
-- `database.ts` - Handles authentication queries, login-attempt tracking, and user profile requests.
-- `notesDatabase.ts` - Handles Notes API database operations.
+- `database.ts` - Handles authentication, user profile, and notes database operations.
 
-The authentication and login-attempt operations share one connection pool, while notes operations use a separate pool.
+The connection pool settings are configured in `src/config/database.ts`.
 
 ## Environment Configuration
 
@@ -43,7 +40,7 @@ JWT_SECRET=your_unique_secure_secret
 
 Use your own MySQL password and a strong, randomly generated JWT secret.
 
-**Important:** If you replace the database and want to invalidate existing login tokens, generate a new `JWT_SECRET`. Tokens signed with the previous secret will no longer be accepted, and users will need to log in again.
+**Important:** If you generate a new `JWT_SECRET`, existing login tokens will no longer be accepted, and users will need to log in again.
 
 ## Install Dependencies
 
@@ -64,6 +61,8 @@ npm run dev
 The backend runs at:
 
 `http://localhost:5000`
+
+The server checks the MySQL connection before starting.
 
 ## Build and Start
 
@@ -94,6 +93,17 @@ Run the build command before starting the compiled version.
 Signup and login are public endpoints. The `/api/auth/me` endpoint requires a valid Bearer token.
 
 After successful login, the server returns a JWT token that expires after one day.
+
+### Password Validation
+
+Passwords must not exceed 72 bytes. Passwords exceeding this limit are rejected during signup and login.
+
+Login responses use the following status codes:
+
+- `200` - Login successful.
+- `400` - Missing fields or password exceeds 72 bytes.
+- `401` - Invalid email or password.
+- `500` - Unexpected server error.
 
 ### Notes
 
@@ -182,20 +192,6 @@ Unpin a note:
 
 These endpoints set the provided status rather than automatically toggling it.
 
-### Delete Request ID
-
-When moving a note to trash, include the `X-Delete-Request-ID` header.
-
-```http
-X-Delete-Request-ID: your-unique-request-id
-```
-
-The request ID must be a non-empty string with a maximum length of 36 characters.
-
-Use the same request ID when retrying the same delete operation. Generate a new ID for a new delete operation.
-
-Previously processed request IDs are stored in the `note_delete_requests` table. This includes requests received while a note is already in Trash. Recording these requests prevents a delayed retry from moving a restored note back into Trash.
-
 ### Trash Token
 
 When a note is moved to trash, the API returns a `trashToken`.
@@ -218,7 +214,7 @@ The token can be obtained from the move-to-trash response or the trash notes lis
 |---|---|---|
 | GET | `/api/health` | Check whether the backend server is responding |
 
-The health check does not verify the database connection.
+The health check confirms that the server is responding. It does not independently check the database connection.
 
 ## Authentication
 
@@ -231,17 +227,6 @@ Authorization: Bearer your_token
 ```
 
 The token is valid for one day. Requests with missing, invalid, or expired tokens are rejected.
-
-## Login Attempt Tracking
-
-The application tracks failed login attempts by IP address.
-
-- Users can make up to five failed login attempts.
-- After five failed attempts, the IP address is blocked for 10 minutes.
-- When the block expires, the failed-attempt count is reset.
-- After a successful login, the failed-attempt count is also reset.
-
-Login attempts are stored in the `login_attempts` table.
 
 ## Technologies Used
 

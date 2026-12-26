@@ -1,7 +1,6 @@
-
 import bcrypt from 'bcryptjs'
 import jwt from 'jsonwebtoken'
-import { RowDataPacket, ResultSetHeader } from 'mysql2'
+import { RowDataPacket, ResultSetHeader } from 'mysql2/promise'
 import db from '../config/database'
 import JWT_SECRET from '../config/jwtConfig'
 
@@ -9,16 +8,6 @@ export class AuthError extends Error {
   constructor(message: string) {
     super(message)
     this.name = 'AuthError'
-  }
-}
-
-export class LoginLookupError extends Error {
-  cause: unknown
-
-  constructor(cause: unknown) {
-    super('Unable to look up user')
-    this.name = 'LoginLookupError'
-    this.cause = cause
   }
 }
 
@@ -135,55 +124,39 @@ export const signupUser = async ({ name, email, password }: SignupData) => {
 }
 
 export const loginUser = async ({ email, password }: LoginData) => {
-  try {
-    if (isPasswordTooLong(password)) {
-      throw new AuthError('Password must not exceed 72 bytes')
-    }
+  if (isPasswordTooLong(password)) {
+    throw new AuthError('Password must not exceed 72 bytes')
+  }
 
-    let users: UserRow[]
+  const [users] = await withQueueRetry(() =>
+    db.execute<UserRow[]>(
+      'SELECT id, name, email, password FROM users WHERE email = ?',
+      [email],
+    ),
+  )
 
-    try {
-      const [rows] = await withQueueRetry(() =>
-        db.execute<UserRow[]>(
-          'SELECT id, name, email, password FROM users WHERE email = ?',
-          [email],
-        ),
-      )
+  const user = users[0]
 
-      users = rows
-    } catch (error) {
-      throw new LoginLookupError(error)
-    }
+  const passwordHash = user?.password ?? dummyPasswordHash
+  const isPasswordValid = await bcrypt.compare(password, passwordHash)
 
-    const user = users[0]
+  if (!user || !isPasswordValid) {
+    throw new AuthError('Invalid email or password')
+  }
 
-    const passwordHash = user?.password ?? dummyPasswordHash
-    const isPasswordValid = await bcrypt.compare(password, passwordHash)
+  const token = jwt.sign(
+    { userId: user.id },
+    JWT_SECRET,
+    { expiresIn: '1d' },
+  )
 
-    if (!user || !isPasswordValid) {
-      throw new AuthError('Invalid email or password')
-    }
-
-    const token = jwt.sign(
-      { userId: user.id },
-      JWT_SECRET,
-      { expiresIn: '1d' },
-    )
-
-    return {
-      token,
-      user: {
-        id: user.id,
-        name: user.name,
-        email: user.email,
-      },
-    }
-  } catch (error) {
-    if (error instanceof Error) {
-      throw error
-    }
-
-    throw new Error('Login failed')
+  return {
+    token,
+    user: {
+      id: user.id,
+      name: user.name,
+      email: user.email,
+    },
   }
 }
 
