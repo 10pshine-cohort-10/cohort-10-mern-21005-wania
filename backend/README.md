@@ -135,7 +135,7 @@ All notes endpoints require authentication using a Bearer token.
 
 ### Create and Update Notes
 
-Creating and updating a note requires the following JSON fields:
+Creating a note requires the following JSON fields:
 
 ```json
 {
@@ -149,6 +149,19 @@ Creating and updating a note requires the following JSON fields:
 
 All five fields are required. The title cannot be empty.
 
+Updating a note requires the same fields along with its current version:
+
+```json
+{
+  "title": "My Updated Note",
+  "content": "<p>Updated content</p>",
+  "tag": "Study",
+  "color": "blue",
+  "paperStyle": "Lined",
+  "version": 1
+}
+```
+
 ### Pagination
 
 The active notes and trash endpoints support pagination.
@@ -156,7 +169,8 @@ The active notes and trash endpoints support pagination.
 - Each page returns up to 20 notes.
 - The default page is 1.
 - Use the `page` query parameter to request another page.
-- Invalid page values are treated as page 1.
+- Missing or non-numeric page values default to page 1.
+- Negative or non-integer page values return `400`.
 
 Examples:
 
@@ -168,13 +182,14 @@ GET /api/notes/trash?page=1
 
 ### Favourite and Pin
 
-The favourite and pin endpoints require a Boolean value in the JSON request body.
+The favourite and pin endpoints require a Boolean value and the current note version in the JSON request body.
 
 Set a note as favourite:
 
 ```json
 {
-  "favourite": true
+  "favourite": true,
+  "version": 1
 }
 ```
 
@@ -182,7 +197,8 @@ Remove a note from favourites:
 
 ```json
 {
-  "favourite": false
+  "favourite": false,
+  "version": 1
 }
 ```
 
@@ -190,7 +206,8 @@ Set a note as pinned:
 
 ```json
 {
-  "pinned": true
+  "pinned": true,
+  "version": 1
 }
 ```
 
@@ -198,7 +215,8 @@ Unpin a note:
 
 ```json
 {
-  "pinned": false
+  "pinned": false,
+  "version": 1
 }
 ```
 
@@ -208,9 +226,11 @@ These endpoints set the provided status rather than automatically toggling it.
 
 Each note has a `version` field that starts at `1`.
 
-The version increases when a note is updated, favourited, pinned, moved to trash, or restored.
+The version increases whenever a note is updated, favourited, pinned, moved to trash, or restored.
 
-When moving a note to trash, include its current version in the JSON request body:
+The update, favourite, pin, and move-to-trash requests must include the current note version in their JSON request body.
+
+For example:
 
 ```json
 {
@@ -218,9 +238,13 @@ When moving a note to trash, include its current version in the JSON request bod
 }
 ```
 
-The API checks the supplied version against the current version in the database. If they do not match, it returns `409 Conflict`.
+The API checks the supplied version against the current version in the database before updating the note.
 
-This prevents a stale delete request from deleting a note that has since been updated, favourited, pinned, or restored.
+If the versions do not match, the API returns `409 Conflict` with the following message:
+
+`This note has been updated. Please refresh and try again.`
+
+This prevents an older session from overwriting newer note changes.
 
 ### Trash Token
 
@@ -237,6 +261,21 @@ For both restore and permanent delete requests, include the token in the JSON re
 ```
 
 The token can be obtained from the move-to-trash response or the trash notes list. A stale token cannot be used to restore or permanently delete a different trash entry.
+
+### Notes API Error Responses
+
+Notes endpoints use the following status codes for common errors:
+
+- `400` - Invalid request data.
+- `401` - Missing, invalid, or expired authentication token.
+- `404` - Note not found in trash.
+- `409` - Note version conflict.
+- `503` - Notes database connection pool queue is full.
+- `500` - Unexpected server error.
+
+When the notes database queue is full, the API returns:
+
+`Notes service is busy. Please try again shortly.`
 
 ## Health Check
 

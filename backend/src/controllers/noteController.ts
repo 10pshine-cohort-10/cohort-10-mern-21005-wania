@@ -9,12 +9,18 @@ type NoteBody = {
   paperStyle: string
 }
 
+type UpdateNoteBody = NoteBody & {
+  version: number
+}
+
 type FavouriteBody = {
   favourite: boolean
+  version: number
 }
 
 type PinBody = {
   pinned: boolean
+  version: number
 }
 
 type TrashBody = {
@@ -25,331 +31,359 @@ type DeleteBody = {
   version: number
 }
 
-const isValidNoteBody = (body: unknown): body is NoteBody => {
-  if (
-    typeof body !== 'object' ||
-    body === null ||
-    Array.isArray(body)
-  ) {
-    return false
-  }
+const VERSION_ERROR = 'This note has been updated. Please refresh and try again.'
 
-  const note = body as Record<string, unknown>
+const isValidVersion = (version: number) =>
+  Number.isSafeInteger(version) && version > 0
 
-  return (
-    typeof note.title === 'string' &&
-    note.title.trim().length > 0 &&
-    Array.from(note.title).length <= 255 &&
-    typeof note.content === 'string' &&
-    typeof note.tag === 'string' &&
-    Array.from(note.tag).length <= 100 &&
-    typeof note.color === 'string' &&
-    Array.from(note.color).length <= 50 &&
-    typeof note.paperStyle === 'string' &&
-    Array.from(note.paperStyle).length <= 50
-  )
-}
+const isValidNoteId = (noteId: number) =>
+  Number.isInteger(noteId) && noteId > 0
 
-const getPageNumber = (value: unknown): number => {
-  const page = Number(value ?? 1)
-  const offset = (page - 1) * 20
+const isValidTrashToken = (trashToken: string) =>
+  typeof trashToken === 'string' && !!trashToken.trim()
 
-  return (
-    Number.isSafeInteger(page) &&
-    page > 0 &&
-    Number.isSafeInteger(offset)
-  )
-    ? page
-    : 1
-}
+const isValidNote = (body: NoteBody) =>
+  body !== null &&
+  typeof body === 'object' &&
+  typeof body.title === 'string' &&
+  !!body.title.trim() &&
+  body.title.length <= 150 &&
+  typeof body.content === 'string' &&
+  typeof body.tag === 'string' &&
+  !!body.tag.trim() &&
+  body.tag.length <= 50 &&
+  typeof body.color === 'string' &&
+  !!body.color.trim() &&
+  body.color.length <= 30 &&
+  typeof body.paperStyle === 'string' &&
+  !!body.paperStyle.trim() &&
+  body.paperStyle.length <= 30
 
-const getNoteId = (value: string): number | null => {
-  const id = Number(value)
+const handleError = (res: Response, error: unknown) => {
+  const errorCode = (error as { code?: string })?.code
 
-  return Number.isSafeInteger(id) && id > 0 ? id : null
-}
-
-export const createNote = async (
-  req: Request<{}, unknown, NoteBody>,
-  res: Response,
-) => {
-  if (!isValidNoteBody(req.body)) {
-    return res.status(400).json({
-      message: 'Invalid note data. All required fields must be provided.',
+  if (errorCode === 'POOL_ENQUEUELIMIT') {
+    return res.status(503).json({
+      message: 'Notes service is busy. Please try again shortly.',
     })
   }
 
+  return res.status(500).json({
+    message: 'Something went wrong. Please try again.',
+  })
+}
+
+export const createNote = async (req: Request, res: Response) => {
   try {
-    const noteId = await noteService.createNote(req.userId!, req.body)
+    if (!req.body || !isValidNote(req.body)) {
+      return res.status(400).json({
+        message: 'Please provide valid note details.',
+      })
+    }
+
+    const { title, content, tag, color, paperStyle } = req.body
+
+    const noteId = await noteService.createNote(req.userId!, {
+      title: title.trim(),
+      content,
+      tag: tag.trim(),
+      color: color.trim(),
+      paperStyle: paperStyle.trim(),
+    })
 
     return res.status(201).json({
-      message: 'Note created successfully',
+      message: 'Note created successfully.',
       noteId,
     })
-  } catch {
-    return res.status(500).json({
-      message: 'Failed to create note',
-    })
+  } catch (error) {
+    return handleError(res, error)
   }
 }
 
 export const getNotes = async (req: Request, res: Response) => {
   try {
-    const page = getPageNumber(req.query.page)
+    const page = Number(req.query.page) || 1
+
+    if (!Number.isInteger(page) || page < 1) {
+      return res.status(400).json({
+        message: 'Invalid page number.',
+      })
+    }
+
     const notes = await noteService.getNotes(req.userId!, page)
 
     return res.status(200).json(notes)
-  } catch {
-    return res.status(500).json({
-      message: 'Failed to get notes',
-    })
+  } catch (error) {
+    return handleError(res, error)
   }
 }
 
 export const getTrashNotes = async (req: Request, res: Response) => {
   try {
-    const page = getPageNumber(req.query.page)
+    const page = Number(req.query.page) || 1
+
+    if (!Number.isInteger(page) || page < 1) {
+      return res.status(400).json({
+        message: 'Invalid page number.',
+      })
+    }
+
     const notes = await noteService.getTrashNotes(req.userId!, page)
 
     return res.status(200).json(notes)
-  } catch {
-    return res.status(500).json({
-      message: 'Failed to get trash notes',
-    })
+  } catch (error) {
+    return handleError(res, error)
   }
 }
 
-export const updateNote = async (
-  req: Request<{ id: string }, unknown, NoteBody>,
-  res: Response,
-) => {
-  const noteId = getNoteId(req.params.id)
-
-  if (!noteId) {
-    return res.status(400).json({ message: 'Invalid note ID' })
-  }
-
-  if (!isValidNoteBody(req.body)) {
-    return res.status(400).json({
-      message: 'Invalid note data. All required fields must be provided.',
-    })
-  }
-
+export const updateNote = async (req: Request, res: Response) => {
   try {
+    const noteId = Number(req.params.id)
+
+    if (!isValidNoteId(noteId)) {
+      return res.status(400).json({
+        message: 'Invalid note ID.',
+      })
+    }
+
+    if (
+      !req.body ||
+      !isValidNote(req.body) ||
+      !isValidVersion(req.body.version)
+    ) {
+      return res.status(400).json({
+        message: 'Please provide valid note details.',
+      })
+    }
+
+    const {
+      title,
+      content,
+      tag,
+      color,
+      paperStyle,
+      version,
+    } = req.body as UpdateNoteBody
+
     const affectedRows = await noteService.updateNote(
       req.userId!,
       noteId,
-      req.body,
+      {
+        title: title.trim(),
+        content,
+        tag: tag.trim(),
+        color: color.trim(),
+        paperStyle: paperStyle.trim(),
+      },
+      version,
     )
 
-    if (!affectedRows) {
-      return res.status(404).json({ message: 'Note not found' })
+    if (affectedRows === 0) {
+      return res.status(409).json({ message: VERSION_ERROR })
     }
 
     return res.status(200).json({
-      message: 'Note updated successfully',
+      message: 'Note updated successfully.',
     })
-  } catch {
-    return res.status(500).json({
-      message: 'Failed to update note',
-    })
+  } catch (error) {
+    return handleError(res, error)
   }
 }
 
-export const toggleFavourite = async (
-  req: Request<{ id: string }, unknown, FavouriteBody>,
-  res: Response,
-) => {
-  const noteId = getNoteId(req.params.id)
-
-  if (!noteId) {
-    return res.status(400).json({ message: 'Invalid note ID' })
-  }
-
-  if (typeof req.body?.favourite !== 'boolean') {
-    return res.status(400).json({
-      message: 'Favourite must be a boolean',
-    })
-  }
-
+export const toggleFavourite = async (req: Request, res: Response) => {
   try {
+    const noteId = Number(req.params.id)
+
+    if (!isValidNoteId(noteId)) {
+      return res.status(400).json({
+        message: 'Invalid note ID.',
+      })
+    }
+
+    if (
+      !req.body ||
+      !isValidVersion(req.body.version) ||
+      typeof req.body.favourite !== 'boolean'
+    ) {
+      return res.status(400).json({
+        message: 'Please provide a valid favourite value and version.',
+      })
+    }
+
+    const { favourite, version } = req.body as FavouriteBody
+
     const affectedRows = await noteService.toggleFavourite(
       req.userId!,
       noteId,
-      req.body.favourite,
+      favourite,
+      version,
     )
 
-    if (!affectedRows) {
-      return res.status(404).json({ message: 'Note not found' })
+    if (affectedRows === 0) {
+      return res.status(409).json({ message: VERSION_ERROR })
     }
 
     return res.status(200).json({
-      message: 'Favourite updated successfully',
+      message: 'Favourite updated successfully.',
     })
-  } catch {
-    return res.status(500).json({
-      message: 'Failed to update favourite',
-    })
+  } catch (error) {
+    return handleError(res, error)
   }
 }
 
-export const togglePin = async (
-  req: Request<{ id: string }, unknown, PinBody>,
-  res: Response,
-) => {
-  const noteId = getNoteId(req.params.id)
-
-  if (!noteId) {
-    return res.status(400).json({ message: 'Invalid note ID' })
-  }
-
-  if (typeof req.body?.pinned !== 'boolean') {
-    return res.status(400).json({
-      message: 'Pinned must be a boolean',
-    })
-  }
-
+export const togglePin = async (req: Request, res: Response) => {
   try {
+    const noteId = Number(req.params.id)
+
+    if (!isValidNoteId(noteId)) {
+      return res.status(400).json({
+        message: 'Invalid note ID.',
+      })
+    }
+
+    if (
+      !req.body ||
+      !isValidVersion(req.body.version) ||
+      typeof req.body.pinned !== 'boolean'
+    ) {
+      return res.status(400).json({
+        message: 'Please provide a valid pin value and version.',
+      })
+    }
+
+    const { pinned, version } = req.body as PinBody
+
     const affectedRows = await noteService.togglePin(
       req.userId!,
       noteId,
-      req.body.pinned,
+      pinned,
+      version,
     )
 
-    if (!affectedRows) {
-      return res.status(404).json({ message: 'Note not found' })
+    if (affectedRows === 0) {
+      return res.status(409).json({ message: VERSION_ERROR })
     }
 
     return res.status(200).json({
-      message: 'Pin updated successfully',
+      message: 'Pin updated successfully.',
     })
-  } catch {
-    return res.status(500).json({
-      message: 'Failed to update pin',
-    })
+  } catch (error) {
+    return handleError(res, error)
   }
 }
 
-export const deleteNote = async (
-  req: Request<{ id: string }, unknown, DeleteBody>,
-  res: Response,
-) => {
-  const noteId = getNoteId(req.params.id)
-
-  if (!noteId) {
-    return res.status(400).json({ message: 'Invalid note ID' })
-  }
-
-  const { version } = req.body ?? {}
-
-  if (!Number.isSafeInteger(version) || version < 1) {
-    return res.status(400).json({
-      message: 'A valid note version is required',
-    })
-  }
-
+export const deleteNote = async (req: Request, res: Response) => {
   try {
+    const noteId = Number(req.params.id)
+
+    if (!isValidNoteId(noteId)) {
+      return res.status(400).json({
+        message: 'Invalid note ID.',
+      })
+    }
+
+    if (!req.body || !isValidVersion(req.body.version)) {
+      return res.status(400).json({
+        message: 'Invalid note version.',
+      })
+    }
+
+    const { version } = req.body as DeleteBody
+
     const result = await noteService.deleteNote(
       req.userId!,
       noteId,
       version,
     )
 
-    if (!result.affectedRows || !result.trashToken) {
-      return res.status(409).json({
-        message: 'Note has changed. Please refresh and try again.',
-      })
+    if (result.affectedRows === 0) {
+      return res.status(409).json({ message: VERSION_ERROR })
     }
 
     return res.status(200).json({
-      message: 'Note moved to trash',
+      message: 'Note moved to trash successfully.',
       trashToken: result.trashToken,
     })
-  } catch {
-    return res.status(500).json({
-      message: 'Failed to delete note',
-    })
+  } catch (error) {
+    return handleError(res, error)
   }
 }
 
-export const restoreNote = async (
-  req: Request<{ id: string }, unknown, TrashBody>,
-  res: Response,
-) => {
-  const noteId = getNoteId(req.params.id)
-
-  if (!noteId) {
-    return res.status(400).json({ message: 'Invalid note ID' })
-  }
-
-  const { trashToken } = req.body ?? {}
-
-  if (typeof trashToken !== 'string' || !trashToken.trim()) {
-    return res.status(400).json({
-      message: 'A valid trash token is required',
-    })
-  }
-
+export const restoreNote = async (req: Request, res: Response) => {
   try {
+    const noteId = Number(req.params.id)
+
+    if (!isValidNoteId(noteId)) {
+      return res.status(400).json({
+        message: 'Invalid note ID.',
+      })
+    }
+
+    if (!req.body || !isValidTrashToken(req.body.trashToken)) {
+      return res.status(400).json({
+        message: 'Invalid trash token.',
+      })
+    }
+
+    const { trashToken } = req.body as TrashBody
+
     const affectedRows = await noteService.restoreNote(
       req.userId!,
       noteId,
       trashToken,
     )
 
-    if (!affectedRows) {
+    if (affectedRows === 0) {
       return res.status(404).json({
-        message: 'Note not found or Trash entry has changed',
+        message: 'Note not found in trash.',
       })
     }
 
     return res.status(200).json({
-      message: 'Note restored successfully',
+      message: 'Note restored successfully.',
     })
-  } catch {
-    return res.status(500).json({
-      message: 'Failed to restore note',
-    })
+  } catch (error) {
+    return handleError(res, error)
   }
 }
 
 export const permanentlyDeleteNote = async (
-  req: Request<{ id: string }, unknown, TrashBody>,
+  req: Request,
   res: Response,
 ) => {
-  const noteId = getNoteId(req.params.id)
-
-  if (!noteId) {
-    return res.status(400).json({ message: 'Invalid note ID' })
-  }
-
-  const { trashToken } = req.body ?? {}
-
-  if (typeof trashToken !== 'string' || !trashToken.trim()) {
-    return res.status(400).json({
-      message: 'A valid trash token is required',
-    })
-  }
-
   try {
+    const noteId = Number(req.params.id)
+
+    if (!isValidNoteId(noteId)) {
+      return res.status(400).json({
+        message: 'Invalid note ID.',
+      })
+    }
+
+    if (!req.body || !isValidTrashToken(req.body.trashToken)) {
+      return res.status(400).json({
+        message: 'Invalid trash token.',
+      })
+    }
+
+    const { trashToken } = req.body as TrashBody
+
     const affectedRows = await noteService.permanentlyDeleteNote(
       req.userId!,
       noteId,
       trashToken,
     )
 
-    if (!affectedRows) {
+    if (affectedRows === 0) {
       return res.status(404).json({
-        message: 'Note not found or Trash entry has changed',
+        message: 'Note not found in trash.',
       })
     }
 
     return res.status(200).json({
-      message: 'Note permanently deleted',
+      message: 'Note permanently deleted.',
     })
-  } catch {
-    return res.status(500).json({
-      message: 'Failed to permanently delete note',
-    })
+  } catch (error) {
+    return handleError(res, error)
   }
 }

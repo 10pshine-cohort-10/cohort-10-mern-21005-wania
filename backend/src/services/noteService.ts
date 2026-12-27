@@ -98,13 +98,15 @@ export const updateNote = async (
   userId: number,
   noteId: number,
   note: NoteData,
+  version: number,
 ) => {
   try {
     const [result] = await db.execute<ResultSetHeader>(
       `UPDATE notes
        SET title = ?, content = ?, tag = ?, color = ?,
            paper_style = ?, version = version + 1
-       WHERE id = ? AND user_id = ? AND deleted = FALSE`,
+       WHERE id = ? AND user_id = ?
+         AND deleted = FALSE AND version = ?`,
       [
         note.title,
         note.content,
@@ -113,6 +115,7 @@ export const updateNote = async (
         note.paperStyle,
         noteId,
         userId,
+        version,
       ],
     )
 
@@ -126,13 +129,15 @@ export const toggleFavourite = async (
   userId: number,
   noteId: number,
   favourite: boolean,
+  version: number,
 ) => {
   try {
     const [result] = await db.execute<ResultSetHeader>(
       `UPDATE notes
        SET favourite = ?, version = version + 1
-       WHERE id = ? AND user_id = ? AND deleted = FALSE`,
-      [favourite, noteId, userId],
+       WHERE id = ? AND user_id = ?
+         AND deleted = FALSE AND version = ?`,
+      [favourite, noteId, userId, version],
     )
 
     return result.affectedRows
@@ -145,13 +150,15 @@ export const togglePin = async (
   userId: number,
   noteId: number,
   pinned: boolean,
+  version: number,
 ) => {
   try {
     const [result] = await db.execute<ResultSetHeader>(
       `UPDATE notes
        SET pinned = ?, version = version + 1
-       WHERE id = ? AND user_id = ? AND deleted = FALSE`,
-      [pinned, noteId, userId],
+       WHERE id = ? AND user_id = ?
+         AND deleted = FALSE AND version = ?`,
+      [pinned, noteId, userId, version],
     )
 
     return result.affectedRows
