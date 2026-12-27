@@ -32,6 +32,7 @@ type DeleteBody = {
 }
 
 const VERSION_ERROR = 'This note has been updated. Please refresh and try again.'
+const MAX_PAGE = 1000
 
 const isValidVersion = (version: number) =>
   Number.isSafeInteger(version) && version > 0
@@ -101,7 +102,7 @@ export const getNotes = async (req: Request, res: Response) => {
   try {
     const page = Number(req.query.page) || 1
 
-    if (!Number.isInteger(page) || page < 1) {
+    if (!Number.isInteger(page) || page < 1 || page > MAX_PAGE) {
       return res.status(400).json({
         message: 'Invalid page number.',
       })
@@ -119,7 +120,7 @@ export const getTrashNotes = async (req: Request, res: Response) => {
   try {
     const page = Number(req.query.page) || 1
 
-    if (!Number.isInteger(page) || page < 1) {
+    if (!Number.isInteger(page) || page < 1 || page > MAX_PAGE) {
       return res.status(400).json({
         message: 'Invalid page number.',
       })

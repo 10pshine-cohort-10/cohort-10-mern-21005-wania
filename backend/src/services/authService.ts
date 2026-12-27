@@ -54,9 +54,9 @@ export const signupUser = async ({ name, email, password }: SignupData) => {
     )
   }
 
-  const hashedPassword = await bcrypt.hash(password, 10)
-
   try {
+    const hashedPassword = await bcrypt.hash(password, 10)
+
     const [result] = await db.execute<ResultSetHeader>(
       'INSERT INTO users (name, email, password) VALUES (?, ?, ?)',
       [name, email, hashedPassword],
@@ -88,50 +88,58 @@ export const loginUser = async ({ email, password }: LoginData) => {
     )
   }
 
-  const [users] = await db.execute<UserRow[]>(
-    'SELECT id, name, email, password FROM users WHERE email = ?',
-    [email],
-  )
+  try {
+    const [users] = await db.execute<UserRow[]>(
+      'SELECT id, name, email, password FROM users WHERE email = ?',
+      [email],
+    )
 
-  const user = users[0]
-  const passwordHash = user?.password ?? dummyPasswordHash
-  const isPasswordValid = await bcrypt.compare(password, passwordHash)
+    const user = users[0]
+    const passwordHash = user?.password ?? dummyPasswordHash
+    const isPasswordValid = await bcrypt.compare(password, passwordHash)
 
-  if (!user || !isPasswordValid) {
-    throw new AuthError('Invalid email or password')
-  }
+    if (!user || !isPasswordValid) {
+      throw new AuthError('Invalid email or password')
+    }
 
-  const token = jwt.sign(
-    { userId: user.id },
-    JWT_SECRET,
-    { expiresIn: '1d' },
-  )
+    const token = jwt.sign(
+      { userId: user.id },
+      JWT_SECRET,
+      { expiresIn: '1d' },
+    )
 
-  return {
-    token,
-    user: {
-      id: user.id,
-      name: user.name,
-      email: user.email,
-    },
+    return {
+      token,
+      user: {
+        id: user.id,
+        name: user.name,
+        email: user.email,
+      },
+    }
+  } catch (error) {
+    throw error
   }
 }
 
 export const getUserById = async (userId: number) => {
-  const [users] = await db.execute<UserProfileRow[]>(
-    'SELECT id, name, email FROM users WHERE id = ?',
-    [userId],
-  )
+  try {
+    const [users] = await db.execute<UserProfileRow[]>(
+      'SELECT id, name, email FROM users WHERE id = ?',
+      [userId],
+    )
 
-  const user = users[0]
+    const user = users[0]
 
-  if (!user) {
-    throw new AuthError('User not found')
-  }
+    if (!user) {
+      throw new AuthError('User not found')
+    }
 
-  return {
-    id: user.id,
-    name: user.name,
-    email: user.email,
+    return {
+      id: user.id,
+      name: user.name,
+      email: user.email,
+    }
+  } catch (error) {
+    throw error
   }
 }

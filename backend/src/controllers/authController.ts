@@ -63,6 +63,12 @@ export const signup = async (
       return res.status(400).json({ message })
     }
 
+    if ((error as { code?: string })?.code === 'POOL_ENQUEUELIMIT') {
+      return res.status(503).json({
+        message: 'Service is busy. Please try again shortly.',
+      })
+    }
+
     console.error('Signup error:', error)
 
     return res.status(500).json({
@@ -119,6 +125,12 @@ export const login = async (
       })
     }
 
+    if ((error as { code?: string })?.code === 'POOL_ENQUEUELIMIT') {
+      return res.status(503).json({
+        message: 'Service is busy. Please try again shortly.',
+      })
+    }
+
     console.error('Login error:', error)
 
     return res.status(500).json({
@@ -139,6 +151,12 @@ export const getCurrentUser = async (
     if (error instanceof AuthError) {
       return res.status(404).json({
         message: 'User not found.',
+      })
+    }
+
+    if ((error as { code?: string })?.code === 'POOL_ENQUEUELIMIT') {
+      return res.status(503).json({
+        message: 'Service is busy. Please try again shortly.',
       })
     }
 
