@@ -16,7 +16,7 @@ const loginLimiter = rateLimit({
   skipSuccessfulRequests: true,
   requestWasSuccessful: (_req, res) => res.statusCode !== 401,
   message: {
-    message: 'Too many login attempts. Please try again after 15 minutes.',
+    message: 'Too many login attempts. Please try again later.',
   },
   standardHeaders: true,
   legacyHeaders: false,

@@ -170,6 +170,121 @@ All notes endpoints require authentication using a Bearer token.
 | DELETE | `/notes/:id` | Move a note to trash |
 | DELETE | `/notes/:id/permanent` | Permanently delete a note |
 
+### Notes Request Bodies
+
+All note requests require a valid Bearer token.
+
+#### Create a Note
+
+`POST /api/notes`
+
+Required fields:
+
+```json
+{
+  "title": "My Note",
+  "content": "This is my note content.",
+  "tag": "Study",
+  "color": "blue",
+  "paperStyle": "lined"
+}
+```
+
+The response includes the newly created `noteId`.
+
+#### Update a Note
+
+`PUT /api/notes/:id`
+
+All note fields and the current `version` are required.
+
+```json
+{
+  "title": "Updated Note",
+  "content": "Updated content.",
+  "tag": "Study",
+  "color": "blue",
+  "paperStyle": "lined",
+  "version": 1
+}
+```
+
+The current version is available in the active notes list. A successful update increases the version by one.
+
+#### Update Favourite Status
+
+`PATCH /api/notes/:id/favourite`
+
+```json
+{
+  "favourite": true,
+  "version": 1
+}
+```
+
+#### Update Pin Status
+
+`PATCH /api/notes/:id/pin`
+
+```json
+{
+  "pinned": true,
+  "version": 1
+}
+```
+
+Favourite and pin updates also increase the note version.
+
+#### Move a Note to Trash
+
+`DELETE /api/notes/:id`
+
+The current note version is required.
+
+```json
+{
+  "version": 1
+}
+```
+
+The response includes a `trashToken` needed to restore or permanently delete the note.
+
+#### Restore a Note
+
+`PATCH /api/notes/:id/restore`
+
+```json
+{
+  "trashToken": "your-trash-token"
+}
+```
+
+The trash token is available from the trash list as `trash_token` or from the move-to-trash response as `trashToken`.
+
+#### Permanently Delete a Note
+
+`DELETE /api/notes/:id/permanent`
+
+```json
+{
+  "trashToken": "your-trash-token"
+}
+```
+
+Permanently deleting a note removes it from the database.
+
+### Pagination
+
+Both active notes and trash notes support pagination.
+
+- Default page: 1
+- Notes per page: 20
+
+Examples:
+
+- `GET /api/notes?page=2` - Get the second page of active notes.
+- `GET /api/notes/trash?page=2` - Get the second page of trashed notes.
+
 ### Health Check
 
 | Method | Endpoint | Description |
@@ -182,12 +297,9 @@ The health check confirms that the server is responding. It does not independent
 
 - Login returns a JWT token that expires after one day.
 - Protected endpoints require the token in the `Authorization: Bearer your_token` header.
-- The login endpoint allows up to 5 failed login attempts per IP address within a 15-minute window.
-- Successful login requests are removed from the rate limit count after completion.
+- The login endpoint allows up to 5 failed login attempts per IP address within a fixed 15-minute window.
+- Successful login requests are not counted towards the rate limit.
 - Login rate limits are stored in memory and reset when the backend restarts.
 - Passwords must not exceed 72 bytes.
-- Notes support pagination with 20 notes per page and a maximum page number of 1000.
 - Database requests return a `503 Service Unavailable` response when the connection pool queue is full.
 - Notes support version checking, favourites, pinning, and trash management.
-- Restoring or permanently deleting a trashed note requires its `trashToken`.
-- Note updates use version checking to prevent older sessions from overwriting newer changes.
