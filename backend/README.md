@@ -40,6 +40,8 @@ The backend uses two separate MySQL connection pools connected to the same datab
 
 Each pool allows one active database connection and up to 20 waiting queries.
 
+Notes-related read and write operations share the same pool. A high number of read requests can delay write operations such as updating, restoring, or deleting notes.
+
 If a connection pool's waiting queue is full, the affected request receives a `503 Service Unavailable` response.
 
 ## MySQL Public Key Configuration
@@ -298,7 +300,7 @@ The health check confirms that the server is responding. It does not independent
 - Login returns a JWT token that expires after one day.
 - Protected endpoints require the token in the `Authorization: Bearer your_token` header.
 - The login endpoint allows up to 5 failed login attempts per IP address within a fixed 15-minute window.
-- Successful login requests are not counted towards the rate limit.
+- Successful login requests are removed from the rate-limit count after their responses finish. Requests are counted while their responses are still pending.
 - Login rate limits are stored in memory and reset when the backend restarts.
 - Passwords must not exceed 72 bytes.
 - Database requests return a `503 Service Unavailable` response when the connection pool queue is full.
