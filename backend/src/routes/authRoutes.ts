@@ -12,6 +12,7 @@ const router = Router()
 const loginLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 5,
+  ipv6Subnet: 128,
   skipSuccessfulRequests: true,
   requestWasSuccessful: (_req, res) => res.statusCode !== 401,
   message: {

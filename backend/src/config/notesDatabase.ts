@@ -10,9 +10,10 @@ const notesDb = mysql.createPool({
   waitForConnections: true,
   connectionLimit: 1,
   queueLimit: 20,
-  ssl: {
-    ca: readFileSync('certs/ca.pem'),
-  },
+  serverPublicKey: readFileSync(
+    process.env.DB_PUBLIC_KEY_PATH!,
+    'utf8',
+  ),
 })
 
 export default notesDb

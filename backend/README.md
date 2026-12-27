@@ -22,28 +22,40 @@ The backend uses two separate MySQL connection pools connected to the same datab
 
 Each pool allows one database connection, keeping authentication and notes operations separate.
 
-## MySQL SSL Configuration
+## MySQL Public Key Configuration
 
-The backend uses SSL/TLS to secure connections to the MySQL server.
+The backend uses the MySQL RSA public key for authentication when connecting without SSL/TLS using `caching_sha2_password`.
 
-1. Create a `certs` folder in the backend root directory.
-2. Place your MySQL CA certificate (`ca.pem`) inside the folder.
+Each developer must provide their own MySQL public key.
+
+1. Start your MySQL server.
+2. Open MySQL Workbench and connect to your server.
+3. Run the following SQL query:
+
+   ```sql
+   SHOW STATUS LIKE 'Caching_sha2_password_rsa_public_key';
+   ```
+
+4. Copy the returned public key, including the `BEGIN PUBLIC KEY` and `END PUBLIC KEY` lines.
+5. Create a `certs` folder in the backend root directory.
+6. Create a file named `public_key.pem` inside the `certs` folder.
+7. Paste the copied public key into this file and save it.
 
 The expected file structure is:
 
 ```text
 backend/
 ├── certs/
-│   └── ca.pem
+│   └── public_key.pem
 ├── database/
 ├── src/
 ├── .env
 └── package.json
 ```
 
-The `certs` folder is excluded from Git because the certificate is specific to the local MySQL setup. Do not upload it to the repository.
+The `certs` folder is excluded from Git because the public key is specific to the local MySQL setup. Do not upload it to the repository.
 
-Make sure the CA certificate is available before starting the backend.
+Make sure the public key file is available before starting the backend.
 
 ## Environment Configuration
 
@@ -58,11 +70,14 @@ DB_HOST=localhost
 DB_USER=root
 DB_PASSWORD=your_mysql_password
 DB_NAME=notes_app
+DB_PUBLIC_KEY_PATH=certs/public_key.pem
 
 JWT_SECRET=your_unique_secure_secret
 ```
 
 Use your own MySQL password and a strong, randomly generated JWT secret.
+
+The `DB_PUBLIC_KEY_PATH` variable specifies the location of your local MySQL public key file.
 
 **Important:** If you generate a new `JWT_SECRET`, existing login tokens will no longer be accepted, and users will need to log in again.
 
@@ -120,15 +135,17 @@ After successful login, the server returns a JWT token that expires after one da
 
 ### Login Rate Limiting
 
-The login endpoint allows up to 5 failed login attempts per IP address within a 15-minute window.
+The login endpoint allows up to 5 failed login attempts (401 responses) per IP address within a 15-minute window.
 
-Successful requests and unexpected server errors do not count towards the limit.
+Successful login requests are removed from the count after they finish. However, concurrent requests may temporarily count toward the limit while they are being processed.
 
 If the limit is reached, further login requests are rejected with status code `429` until the window expires.
 
 The rate limit is stored in memory and resets when the backend server restarts.
 
-Users accessing the backend from the same IP address share the same rate limit.
+Users accessing the backend from the same IP address share the same rate limit. IPv6 addresses are counted separately.
+
+Login attempts may still count if the client disconnects before the response is completed.
 
 ### Password Validation
 
@@ -180,6 +197,8 @@ The maximum supported lengths are:
 - Tag: 100 characters.
 - Color: 50 characters.
 - Paper style: 50 characters.
+
+The JSON request body has a default size limit of 100 KB. Requests exceeding this limit return `413 Payload Too Large`. The limit applies to the complete JSON body, not just the note content.
 
 Updating a note requires the same fields along with its current version:
 
@@ -302,6 +321,7 @@ Notes endpoints use the following status codes for common errors:
 - `401` - Missing, invalid, or expired authentication token.
 - `404` - Note not found in trash.
 - `409` - Note version conflict.
+- `413` - Request body exceeds the allowed size.
 - `503` - Notes database connection pool queue is full.
 - `500` - Unexpected server error.
 
