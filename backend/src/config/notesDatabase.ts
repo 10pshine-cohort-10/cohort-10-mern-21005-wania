@@ -1,4 +1,5 @@
 import mysql from 'mysql2/promise'
+import { readFileSync } from 'node:fs'
 import 'dotenv/config'
 
 const notesDb = mysql.createPool({
@@ -9,6 +10,9 @@ const notesDb = mysql.createPool({
   waitForConnections: true,
   connectionLimit: 1,
   queueLimit: 20,
+  ssl: {
+    ca: readFileSync('certs/ca.pem'),
+  },
 })
 
 export default notesDb

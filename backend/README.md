@@ -22,6 +22,29 @@ The backend uses two separate MySQL connection pools connected to the same datab
 
 Each pool allows one database connection, keeping authentication and notes operations separate.
 
+## MySQL SSL Configuration
+
+The backend uses SSL/TLS to secure connections to the MySQL server.
+
+1. Create a `certs` folder in the backend root directory.
+2. Place your MySQL CA certificate (`ca.pem`) inside the folder.
+
+The expected file structure is:
+
+```text
+backend/
+├── certs/
+│   └── ca.pem
+├── database/
+├── src/
+├── .env
+└── package.json
+```
+
+The `certs` folder is excluded from Git because the certificate is specific to the local MySQL setup. Do not upload it to the repository.
+
+Make sure the CA certificate is available before starting the backend.
+
 ## Environment Configuration
 
 1. Create a `.env` file in the backend root directory.
@@ -97,7 +120,9 @@ After successful login, the server returns a JWT token that expires after one da
 
 ### Login Rate Limiting
 
-The login endpoint allows up to 5 requests per IP address within a 15-minute window.
+The login endpoint allows up to 5 failed login attempts per IP address within a 15-minute window.
+
+Successful requests and unexpected server errors do not count towards the limit.
 
 If the limit is reached, further login requests are rejected with status code `429` until the window expires.
 
@@ -147,7 +172,14 @@ Creating a note requires the following JSON fields:
 }
 ```
 
-All five fields are required. The title cannot be empty.
+All five fields must be strings. The title cannot be empty, but content and metadata fields can be empty.
+
+The maximum supported lengths are:
+
+- Title: 255 characters.
+- Tag: 100 characters.
+- Color: 50 characters.
+- Paper style: 50 characters.
 
 Updating a note requires the same fields along with its current version:
 
@@ -283,7 +315,7 @@ When the notes database queue is full, the API returns:
 |---|---|---|
 | GET | `/api/health` | Check whether the backend server is responding |
 
-The health check confirms that the server is responding. It does not independently check the database connection. The database connection is checked when the server starts.
+The health check confirms that the server is responding. It does not independently check the database. The database connection is checked when the server starts.
 
 ## Authentication
 
