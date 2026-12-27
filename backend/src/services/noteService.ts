@@ -1,6 +1,6 @@
 import { randomUUID } from 'crypto'
 import { ResultSetHeader, RowDataPacket } from 'mysql2'
-import db from '../config/database'
+import db from '../config/notesDatabase'
 
 export type Note = RowDataPacket & {
   id: number
@@ -15,6 +15,7 @@ export type Note = RowDataPacket & {
   deleted: boolean
   trash_token: string | null
   updated_at: Date
+  version: number
 }
 
 export type NoteData = {
@@ -34,51 +35,63 @@ const normalizeNotes = (notes: Note[]): Note[] =>
   }))
 
 export const createNote = async (userId: number, note: NoteData) => {
-  const [result] = await db.execute<ResultSetHeader>(
-    `INSERT INTO notes
-    (user_id, title, content, tag, color, paper_style)
-    VALUES (?, ?, ?, ?, ?, ?)`,
-    [
-      userId,
-      note.title,
-      note.content,
-      note.tag,
-      note.color,
-      note.paperStyle,
-    ],
-  )
+  try {
+    const [result] = await db.execute<ResultSetHeader>(
+      `INSERT INTO notes
+      (user_id, title, content, tag, color, paper_style)
+      VALUES (?, ?, ?, ?, ?, ?)`,
+      [
+        userId,
+        note.title,
+        note.content,
+        note.tag,
+        note.color,
+        note.paperStyle,
+      ],
+    )
 
-  return result.insertId
+    return result.insertId
+  } catch (error) {
+    throw error
+  }
 }
 
 export const getNotes = async (userId: number, page: number) => {
-  const limit = 20
-  const offset = (page - 1) * limit
+  try {
+    const limit = 20
+    const offset = (page - 1) * limit
 
-  const [notes] = await db.execute<Note[]>(
-    `SELECT * FROM notes
-     WHERE user_id = ? AND deleted = FALSE
-     ORDER BY updated_at DESC, id DESC
-     LIMIT ? OFFSET ?`,
-    [userId, limit, offset],
-  )
+    const [notes] = await db.execute<Note[]>(
+      `SELECT * FROM notes
+       WHERE user_id = ? AND deleted = FALSE
+       ORDER BY updated_at DESC, id DESC
+       LIMIT ? OFFSET ?`,
+      [userId, limit, offset],
+    )
 
-  return normalizeNotes(notes)
+    return normalizeNotes(notes)
+  } catch (error) {
+    throw error
+  }
 }
 
 export const getTrashNotes = async (userId: number, page: number) => {
-  const limit = 20
-  const offset = (page - 1) * limit
+  try {
+    const limit = 20
+    const offset = (page - 1) * limit
 
-  const [notes] = await db.execute<Note[]>(
-    `SELECT * FROM notes
-     WHERE user_id = ? AND deleted = TRUE
-     ORDER BY updated_at DESC, id DESC
-     LIMIT ? OFFSET ?`,
-    [userId, limit, offset],
-  )
+    const [notes] = await db.execute<Note[]>(
+      `SELECT * FROM notes
+       WHERE user_id = ? AND deleted = TRUE
+       ORDER BY updated_at DESC, id DESC
+       LIMIT ? OFFSET ?`,
+      [userId, limit, offset],
+    )
 
-  return normalizeNotes(notes)
+    return normalizeNotes(notes)
+  } catch (error) {
+    throw error
+  }
 }
 
 export const updateNote = async (
@@ -86,22 +99,27 @@ export const updateNote = async (
   noteId: number,
   note: NoteData,
 ) => {
-  const [result] = await db.execute<ResultSetHeader>(
-    `UPDATE notes
-     SET title = ?, content = ?, tag = ?, color = ?, paper_style = ?
-     WHERE id = ? AND user_id = ? AND deleted = FALSE`,
-    [
-      note.title,
-      note.content,
-      note.tag,
-      note.color,
-      note.paperStyle,
-      noteId,
-      userId,
-    ],
-  )
+  try {
+    const [result] = await db.execute<ResultSetHeader>(
+      `UPDATE notes
+       SET title = ?, content = ?, tag = ?, color = ?,
+           paper_style = ?, version = version + 1
+       WHERE id = ? AND user_id = ? AND deleted = FALSE`,
+      [
+        note.title,
+        note.content,
+        note.tag,
+        note.color,
+        note.paperStyle,
+        noteId,
+        userId,
+      ],
+    )
 
-  return result.affectedRows
+    return result.affectedRows
+  } catch (error) {
+    throw error
+  }
 }
 
 export const toggleFavourite = async (
@@ -109,13 +127,18 @@ export const toggleFavourite = async (
   noteId: number,
   favourite: boolean,
 ) => {
-  const [result] = await db.execute<ResultSetHeader>(
-    `UPDATE notes SET favourite = ?
-     WHERE id = ? AND user_id = ? AND deleted = FALSE`,
-    [favourite, noteId, userId],
-  )
+  try {
+    const [result] = await db.execute<ResultSetHeader>(
+      `UPDATE notes
+       SET favourite = ?, version = version + 1
+       WHERE id = ? AND user_id = ? AND deleted = FALSE`,
+      [favourite, noteId, userId],
+    )
 
-  return result.affectedRows
+    return result.affectedRows
+  } catch (error) {
+    throw error
+  }
 }
 
 export const togglePin = async (
@@ -123,31 +146,46 @@ export const togglePin = async (
   noteId: number,
   pinned: boolean,
 ) => {
-  const [result] = await db.execute<ResultSetHeader>(
-    `UPDATE notes SET pinned = ?
-     WHERE id = ? AND user_id = ? AND deleted = FALSE`,
-    [pinned, noteId, userId],
-  )
+  try {
+    const [result] = await db.execute<ResultSetHeader>(
+      `UPDATE notes
+       SET pinned = ?, version = version + 1
+       WHERE id = ? AND user_id = ? AND deleted = FALSE`,
+      [pinned, noteId, userId],
+    )
 
-  return result.affectedRows
+    return result.affectedRows
+  } catch (error) {
+    throw error
+  }
 }
 
-export const deleteNote = async (userId: number, noteId: number) => {
-  const trashToken = randomUUID()
+export const deleteNote = async (
+  userId: number,
+  noteId: number,
+  version: number,
+) => {
+  try {
+    const trashToken = randomUUID()
 
-  const [result] = await db.execute<ResultSetHeader>(
-    `UPDATE notes
-     SET deleted = TRUE,
-         trash_token = ?,
-         favourite = FALSE,
-         pinned = FALSE
-     WHERE id = ? AND user_id = ? AND deleted = FALSE`,
-    [trashToken, noteId, userId],
-  )
+    const [result] = await db.execute<ResultSetHeader>(
+      `UPDATE notes
+       SET deleted = TRUE,
+           trash_token = ?,
+           favourite = FALSE,
+           pinned = FALSE,
+           version = version + 1
+       WHERE id = ? AND user_id = ?
+         AND deleted = FALSE AND version = ?`,
+      [trashToken, noteId, userId, version],
+    )
 
-  return {
-    affectedRows: result.affectedRows,
-    trashToken: result.affectedRows > 0 ? trashToken : null,
+    return {
+      affectedRows: result.affectedRows,
+      trashToken: result.affectedRows > 0 ? trashToken : null,
+    }
+  } catch (error) {
+    throw error
   }
 }
 
@@ -156,17 +194,23 @@ export const restoreNote = async (
   noteId: number,
   trashToken: string,
 ) => {
-  const [result] = await db.execute<ResultSetHeader>(
-    `UPDATE notes
-     SET deleted = FALSE, trash_token = NULL
-     WHERE id = ?
-       AND user_id = ?
-       AND deleted = TRUE
-       AND trash_token = ?`,
-    [noteId, userId, trashToken],
-  )
+  try {
+    const [result] = await db.execute<ResultSetHeader>(
+      `UPDATE notes
+       SET deleted = FALSE,
+           trash_token = NULL,
+           version = version + 1
+       WHERE id = ?
+         AND user_id = ?
+         AND deleted = TRUE
+         AND trash_token = ?`,
+      [noteId, userId, trashToken],
+    )
 
-  return result.affectedRows
+    return result.affectedRows
+  } catch (error) {
+    throw error
+  }
 }
 
 export const permanentlyDeleteNote = async (
@@ -174,14 +218,18 @@ export const permanentlyDeleteNote = async (
   noteId: number,
   trashToken: string,
 ) => {
-  const [result] = await db.execute<ResultSetHeader>(
-    `DELETE FROM notes
-     WHERE id = ?
-       AND user_id = ?
-       AND deleted = TRUE
-       AND trash_token = ?`,
-    [noteId, userId, trashToken],
-  )
+  try {
+    const [result] = await db.execute<ResultSetHeader>(
+      `DELETE FROM notes
+       WHERE id = ?
+         AND user_id = ?
+         AND deleted = TRUE
+         AND trash_token = ?`,
+      [noteId, userId, trashToken],
+    )
 
-  return result.affectedRows
+    return result.affectedRows
+  } catch (error) {
+    throw error
+  }
 }

@@ -1,8 +1,8 @@
-
 import 'dotenv/config'
 import './config/jwtConfig'
 import express from 'express'
 import db from './config/database'
+import notesDb from './config/notesDatabase'
 import authRoutes from './routes/authRoutes'
 import noteRoutes from './routes/noteRoutes'
 
@@ -20,15 +20,20 @@ app.get('/api/health', (req, res) => {
 
 const startServer = async () => {
   try {
-    const connection = await db.getConnection()
-    console.log('MySQL database connected successfully')
-    connection.release()
+    const authConnection = await db.getConnection()
+    authConnection.release()
+
+    const notesConnection = await notesDb.getConnection()
+    notesConnection.release()
+
+    console.log('MySQL database connections established successfully')
 
     app.listen(PORT, () => {
       console.log(`Server is running on http://localhost:${PORT}`)
     })
   } catch (error) {
     console.error('MySQL connection failed:', error)
+    process.exit(1)
   }
 }
 

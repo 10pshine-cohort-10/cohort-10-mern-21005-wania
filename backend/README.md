@@ -11,15 +11,16 @@
 The schema creates the following tables:
 
 - `users` - Stores registered user details.
-- `notes` - Stores users' notes and related information.
+- `notes` - Stores users' notes and related information, including their current version.
 
 ## Database Connection
 
-The backend uses one shared MySQL connection pool:
+The backend uses two separate MySQL connection pools connected to the same database:
 
-- `database.ts` - Handles authentication, user profile, and notes database operations.
+- `database.ts` - Handles authentication and user profile operations.
+- `notesDatabase.ts` - Handles notes operations.
 
-The connection pool settings are configured in `src/config/database.ts`.
+Each pool allows one database connection, keeping authentication and notes operations separate.
 
 ## Environment Configuration
 
@@ -94,6 +95,16 @@ Signup and login are public endpoints. The `/api/auth/me` endpoint requires a va
 
 After successful login, the server returns a JWT token that expires after one day.
 
+### Login Rate Limiting
+
+The login endpoint allows up to 5 requests per IP address within a 15-minute window.
+
+If the limit is reached, further login requests are rejected with status code `429` until the window expires.
+
+The rate limit is stored in memory and resets when the backend server restarts.
+
+Users accessing the backend from the same IP address share the same rate limit.
+
 ### Password Validation
 
 Passwords must not exceed 72 bytes. Passwords exceeding this limit are rejected during signup and login.
@@ -103,6 +114,7 @@ Login responses use the following status codes:
 - `200` - Login successful.
 - `400` - Missing fields or password exceeds 72 bytes.
 - `401` - Invalid email or password.
+- `429` - Too many login requests.
 - `500` - Unexpected server error.
 
 ### Notes
@@ -192,6 +204,24 @@ Unpin a note:
 
 These endpoints set the provided status rather than automatically toggling it.
 
+### Note Version
+
+Each note has a `version` field that starts at `1`.
+
+The version increases when a note is updated, favourited, pinned, moved to trash, or restored.
+
+When moving a note to trash, include its current version in the JSON request body:
+
+```json
+{
+  "version": 1
+}
+```
+
+The API checks the supplied version against the current version in the database. If they do not match, it returns `409 Conflict`.
+
+This prevents a stale delete request from deleting a note that has since been updated, favourited, pinned, or restored.
+
 ### Trash Token
 
 When a note is moved to trash, the API returns a `trashToken`.
@@ -214,7 +244,7 @@ The token can be obtained from the move-to-trash response or the trash notes lis
 |---|---|---|
 | GET | `/api/health` | Check whether the backend server is responding |
 
-The health check confirms that the server is responding. It does not independently check the database connection.
+The health check confirms that the server is responding. It does not independently check the database connection. The database connection is checked when the server starts.
 
 ## Authentication
 
@@ -238,3 +268,4 @@ The token is valid for one day. Requests with missing, invalid, or expired token
 - bcryptjs
 - mysql2
 - dotenv
+- express-rate-limit

@@ -17,6 +17,7 @@ CREATE TABLE IF NOT EXISTS notes (
   pinned BOOLEAN DEFAULT FALSE,
   deleted BOOLEAN DEFAULT FALSE,
   trash_token CHAR(36) DEFAULT NULL,
+  version INT NOT NULL DEFAULT 1,
   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   KEY idx_notes_user_updated_id (user_id, updated_at, id),
   CONSTRAINT fk_notes_user FOREIGN KEY (user_id)

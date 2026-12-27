@@ -107,7 +107,7 @@ export const login = async (
   } catch (error) {
     if (error instanceof AuthError) {
       const statusCode =
-        error.message === 'Password must not exceed 72 bytes'
+        error.message.startsWith('Password is too long')
           ? 400
           : 401
 

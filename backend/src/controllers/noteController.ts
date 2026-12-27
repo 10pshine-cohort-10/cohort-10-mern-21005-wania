@@ -21,6 +21,10 @@ type TrashBody = {
   trashToken: string
 }
 
+type DeleteBody = {
+  version: number
+}
+
 const isValidNoteBody = (body: unknown): body is NoteBody => {
   if (
     typeof body !== 'object' ||
@@ -227,7 +231,7 @@ export const togglePin = async (
 }
 
 export const deleteNote = async (
-  req: Request<{ id: string }>,
+  req: Request<{ id: string }, unknown, DeleteBody>,
   res: Response,
 ) => {
   const noteId = getNoteId(req.params.id)
@@ -236,11 +240,25 @@ export const deleteNote = async (
     return res.status(400).json({ message: 'Invalid note ID' })
   }
 
+  const { version } = req.body ?? {}
+
+  if (!Number.isSafeInteger(version) || version < 1) {
+    return res.status(400).json({
+      message: 'A valid note version is required',
+    })
+  }
+
   try {
-    const result = await noteService.deleteNote(req.userId!, noteId)
+    const result = await noteService.deleteNote(
+      req.userId!,
+      noteId,
+      version,
+    )
 
     if (!result.affectedRows || !result.trashToken) {
-      return res.status(404).json({ message: 'Note not found' })
+      return res.status(409).json({
+        message: 'Note has changed. Please refresh and try again.',
+      })
     }
 
     return res.status(200).json({
