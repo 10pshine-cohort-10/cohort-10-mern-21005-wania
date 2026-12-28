@@ -55,6 +55,15 @@ export const signupUser = async ({ name, email, password }: SignupData) => {
   }
 
   try {
+    const [existingUsers] = await db.execute<RowDataPacket[]>(
+      'SELECT id FROM users WHERE email = ?',
+      [email],
+    )
+
+    if (existingUsers.length > 0) {
+      throw new AuthError('Email is already registered')
+    }
+
     const hashedPassword = await bcrypt.hash(password, 10)
 
     const [result] = await db.execute<ResultSetHeader>(

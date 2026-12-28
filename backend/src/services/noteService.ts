@@ -34,6 +34,16 @@ const normalizeNotes = (notes: Note[]): Note[] =>
     deleted: Boolean(note.deleted),
   }))
 
+const isActiveNote = async (userId: number, noteId: number) => {
+  const [notes] = await db.execute<RowDataPacket[]>(
+    `SELECT id FROM notes
+     WHERE id = ? AND user_id = ? AND deleted = FALSE`,
+    [noteId, userId],
+  )
+
+  return notes.length > 0
+}
+
 export const createNote = async (userId: number, note: NoteData) => {
   try {
     const [result] = await db.execute<ResultSetHeader>(
@@ -119,7 +129,11 @@ export const updateNote = async (
       ],
     )
 
-    return result.affectedRows
+    return {
+      affectedRows: result.affectedRows,
+      noteFound:
+        result.affectedRows > 0 || await isActiveNote(userId, noteId),
+    }
   } catch (error) {
     throw error
   }
@@ -140,7 +154,11 @@ export const toggleFavourite = async (
       [favourite, noteId, userId, version],
     )
 
-    return result.affectedRows
+    return {
+      affectedRows: result.affectedRows,
+      noteFound:
+        result.affectedRows > 0 || await isActiveNote(userId, noteId),
+    }
   } catch (error) {
     throw error
   }
@@ -161,7 +179,11 @@ export const togglePin = async (
       [pinned, noteId, userId, version],
     )
 
-    return result.affectedRows
+    return {
+      affectedRows: result.affectedRows,
+      noteFound:
+        result.affectedRows > 0 || await isActiveNote(userId, noteId),
+    }
   } catch (error) {
     throw error
   }
@@ -190,6 +212,8 @@ export const deleteNote = async (
     return {
       affectedRows: result.affectedRows,
       trashToken: result.affectedRows > 0 ? trashToken : null,
+      noteFound:
+        result.affectedRows > 0 || await isActiveNote(userId, noteId),
     }
   } catch (error) {
     throw error

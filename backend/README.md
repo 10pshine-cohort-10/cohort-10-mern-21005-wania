@@ -29,7 +29,8 @@ Run the complete updated SQL script to create both the `users` and `notes` table
 **For an existing database created using the previous schema:**
 
 1. Back up your existing database.
-2. Run the following SQL commands once:
+2. Stop the old backend server and any other old backend instances before making database changes. They must not receive requests while the old login-attempt tables are being removed.
+3. Run the following SQL commands once:
 
 ```sql
 USE notes_app;
@@ -40,7 +41,10 @@ DROP TABLE IF EXISTS login_attempt_reservations;
 DROP TABLE IF EXISTS login_attempts;
 ```
 
-3. Run the complete updated `database/schema.sql` file. It will create the `notes` table while keeping your existing `users` table and registered accounts.
+4. Run the complete updated `database/schema.sql` file. It will create the `notes` table while keeping your existing `users` table and registered accounts.
+5. Start the updated backend version.
+
+**Important:** The previous backend version depends on the login-attempt tables. Do not restart it against this updated database. If you need to roll back to the previous backend version, restore a compatible database backup first.
 
 The schema creates the following tables:
 

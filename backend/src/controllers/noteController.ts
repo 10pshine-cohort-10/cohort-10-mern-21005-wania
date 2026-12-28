@@ -1,6 +1,10 @@
 import { Request, Response } from 'express'
 import * as noteService from '../services/noteService'
 
+type NoteParams = {
+  id: string
+}
+
 type NoteBody = {
   title: string
   content: string
@@ -70,7 +74,10 @@ const handleError = (res: Response, error: unknown) => {
   })
 }
 
-export const createNote = async (req: Request, res: Response) => {
+export const createNote = async (
+  req: Request<{}, any, NoteBody>,
+  res: Response,
+) => {
   try {
     if (!req.body || !isValidNote(req.body)) {
       return res.status(400).json({
@@ -99,7 +106,8 @@ export const createNote = async (req: Request, res: Response) => {
 
 export const getNotes = async (req: Request, res: Response) => {
   try {
-    const page = Number(req.query.page) || 1
+    const page =
+      req.query.page === undefined ? 1 : Number(req.query.page)
 
     if (!Number.isSafeInteger(page) || page < 1) {
       return res.status(400).json({
@@ -117,7 +125,8 @@ export const getNotes = async (req: Request, res: Response) => {
 
 export const getTrashNotes = async (req: Request, res: Response) => {
   try {
-    const page = Number(req.query.page) || 1
+    const page =
+      req.query.page === undefined ? 1 : Number(req.query.page)
 
     if (!Number.isSafeInteger(page) || page < 1) {
       return res.status(400).json({
@@ -133,7 +142,10 @@ export const getTrashNotes = async (req: Request, res: Response) => {
   }
 }
 
-export const updateNote = async (req: Request, res: Response) => {
+export const updateNote = async (
+  req: Request<NoteParams, any, UpdateNoteBody>,
+  res: Response,
+) => {
   try {
     const noteId = Number(req.params.id)
 
@@ -160,9 +172,9 @@ export const updateNote = async (req: Request, res: Response) => {
       color,
       paperStyle,
       version,
-    } = req.body as UpdateNoteBody
+    } = req.body
 
-    const affectedRows = await noteService.updateNote(
+    const result = await noteService.updateNote(
       req.userId!,
       noteId,
       {
@@ -175,7 +187,13 @@ export const updateNote = async (req: Request, res: Response) => {
       version,
     )
 
-    if (affectedRows === 0) {
+    if (result.affectedRows === 0) {
+      if (!result.noteFound) {
+        return res.status(404).json({
+          message: 'Note not found.',
+        })
+      }
+
       return res.status(409).json({ message: VERSION_ERROR })
     }
 
@@ -187,7 +205,10 @@ export const updateNote = async (req: Request, res: Response) => {
   }
 }
 
-export const toggleFavourite = async (req: Request, res: Response) => {
+export const toggleFavourite = async (
+  req: Request<NoteParams, any, FavouriteBody>,
+  res: Response,
+) => {
   try {
     const noteId = Number(req.params.id)
 
@@ -207,16 +228,22 @@ export const toggleFavourite = async (req: Request, res: Response) => {
       })
     }
 
-    const { favourite, version } = req.body as FavouriteBody
+    const { favourite, version } = req.body
 
-    const affectedRows = await noteService.toggleFavourite(
+    const result = await noteService.toggleFavourite(
       req.userId!,
       noteId,
       favourite,
       version,
     )
 
-    if (affectedRows === 0) {
+    if (result.affectedRows === 0) {
+      if (!result.noteFound) {
+        return res.status(404).json({
+          message: 'Note not found.',
+        })
+      }
+
       return res.status(409).json({ message: VERSION_ERROR })
     }
 
@@ -228,7 +255,10 @@ export const toggleFavourite = async (req: Request, res: Response) => {
   }
 }
 
-export const togglePin = async (req: Request, res: Response) => {
+export const togglePin = async (
+  req: Request<NoteParams, any, PinBody>,
+  res: Response,
+) => {
   try {
     const noteId = Number(req.params.id)
 
@@ -248,16 +278,22 @@ export const togglePin = async (req: Request, res: Response) => {
       })
     }
 
-    const { pinned, version } = req.body as PinBody
+    const { pinned, version } = req.body
 
-    const affectedRows = await noteService.togglePin(
+    const result = await noteService.togglePin(
       req.userId!,
       noteId,
       pinned,
       version,
     )
 
-    if (affectedRows === 0) {
+    if (result.affectedRows === 0) {
+      if (!result.noteFound) {
+        return res.status(404).json({
+          message: 'Note not found.',
+        })
+      }
+
       return res.status(409).json({ message: VERSION_ERROR })
     }
 
@@ -269,7 +305,10 @@ export const togglePin = async (req: Request, res: Response) => {
   }
 }
 
-export const deleteNote = async (req: Request, res: Response) => {
+export const deleteNote = async (
+  req: Request<NoteParams, any, DeleteBody>,
+  res: Response,
+) => {
   try {
     const noteId = Number(req.params.id)
 
@@ -285,7 +324,7 @@ export const deleteNote = async (req: Request, res: Response) => {
       })
     }
 
-    const { version } = req.body as DeleteBody
+    const { version } = req.body
 
     const result = await noteService.deleteNote(
       req.userId!,
@@ -294,6 +333,12 @@ export const deleteNote = async (req: Request, res: Response) => {
     )
 
     if (result.affectedRows === 0) {
+      if (!result.noteFound) {
+        return res.status(404).json({
+          message: 'Note not found.',
+        })
+      }
+
       return res.status(409).json({ message: VERSION_ERROR })
     }
 
@@ -306,7 +351,10 @@ export const deleteNote = async (req: Request, res: Response) => {
   }
 }
 
-export const restoreNote = async (req: Request, res: Response) => {
+export const restoreNote = async (
+  req: Request<NoteParams, any, TrashBody>,
+  res: Response,
+) => {
   try {
     const noteId = Number(req.params.id)
 
@@ -322,7 +370,7 @@ export const restoreNote = async (req: Request, res: Response) => {
       })
     }
 
-    const { trashToken } = req.body as TrashBody
+    const { trashToken } = req.body
 
     const affectedRows = await noteService.restoreNote(
       req.userId!,
@@ -345,7 +393,7 @@ export const restoreNote = async (req: Request, res: Response) => {
 }
 
 export const permanentlyDeleteNote = async (
-  req: Request,
+  req: Request<NoteParams, any, TrashBody>,
   res: Response,
 ) => {
   try {
@@ -363,7 +411,7 @@ export const permanentlyDeleteNote = async (
       })
     }
 
-    const { trashToken } = req.body as TrashBody
+    const { trashToken } = req.body
 
     const affectedRows = await noteService.permanentlyDeleteNote(
       req.userId!,
