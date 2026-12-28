@@ -35,7 +35,7 @@ The backend uses two separate MySQL connection pools connected to the same datab
 - `database.ts` - Handles authentication and user profile operations.
 - `notesDatabase.ts` - Handles notes operations.
 
-Each pool allows one active database connection and up to 20 waiting queries.
+Each pool allows up to five active database connections and up to 20 waiting queries.
 
 Notes-related read and write operations share the same pool. A high number of read requests can delay write operations such as updating, restoring, or deleting notes.
 

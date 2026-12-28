@@ -8,7 +8,7 @@ const notesDb = mysql.createPool({
   password: process.env.DB_PASSWORD,
   database: process.env.DB_NAME,
   waitForConnections: true,
-  connectionLimit: 1,
+  connectionLimit: 5,
   queueLimit: 20,
   serverPublicKey: readFileSync(
     process.env.DB_PUBLIC_KEY_PATH!,
