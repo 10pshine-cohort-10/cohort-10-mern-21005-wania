@@ -1,4 +1,5 @@
 import mysql from 'mysql2/promise'
+import { readFileSync } from 'node:fs'
 import 'dotenv/config'
 
 const db = mysql.createPool({
@@ -7,8 +8,12 @@ const db = mysql.createPool({
   password: process.env.DB_PASSWORD,
   database: process.env.DB_NAME,
   waitForConnections: true,
-  connectionLimit: 10,
-  queueLimit: 0,
+  connectionLimit: 1,
+  queueLimit: 20,
+  serverPublicKey: readFileSync(
+    process.env.DB_PUBLIC_KEY_PATH!,
+    'utf8',
+  ),
 })
 
 export default db

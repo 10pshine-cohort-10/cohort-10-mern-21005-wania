@@ -1,6 +1,6 @@
 import bcrypt from 'bcryptjs'
 import jwt from 'jsonwebtoken'
-import { RowDataPacket, ResultSetHeader } from 'mysql2'
+import { RowDataPacket, ResultSetHeader } from 'mysql2/promise'
 import db from '../config/database'
 import JWT_SECRET from '../config/jwtConfig'
 
@@ -29,6 +29,13 @@ type UserRow = RowDataPacket & {
   password: string
 }
 
+type UserProfileRow = RowDataPacket & {
+  id: number
+  name: string
+  email: string
+}
+
+const MIN_PASSWORD_LENGTH = 8
 const MAX_PASSWORD_BYTES = 72
 
 const isPasswordTooLong = (password: string) =>
@@ -37,20 +44,17 @@ const isPasswordTooLong = (password: string) =>
 const dummyPasswordHash = bcrypt.hashSync('dummy-password', 10)
 
 export const signupUser = async ({ name, email, password }: SignupData) => {
-  try {
-    if (isPasswordTooLong(password)) {
-      throw new AuthError('Password must not exceed 72 bytes')
-    }
+  if (password.length < MIN_PASSWORD_LENGTH) {
+    throw new AuthError('Password must be at least 8 characters long')
+  }
 
-    const [existingUsers] = await db.execute<UserRow[]>(
-      'SELECT id, name, email, password FROM users WHERE email = ?',
-      [email],
+  if (isPasswordTooLong(password)) {
+    throw new AuthError(
+      'Password is too long. Please use a shorter password.',
     )
+  }
 
-    if (existingUsers.length > 0) {
-      throw new AuthError('Email is already registered')
-    }
-
+  try {
     const hashedPassword = await bcrypt.hash(password, 10)
 
     const [result] = await db.execute<ResultSetHeader>(
@@ -64,10 +68,6 @@ export const signupUser = async ({ name, email, password }: SignupData) => {
       email,
     }
   } catch (error) {
-    if (error instanceof AuthError) {
-      throw error
-    }
-
     if (
       typeof error === 'object' &&
       error !== null &&
@@ -77,27 +77,24 @@ export const signupUser = async ({ name, email, password }: SignupData) => {
       throw new AuthError('Email is already registered')
     }
 
-    if (error instanceof Error) {
-      throw error
-    }
-
-    throw new Error('Signup failed')
+    throw error
   }
 }
 
 export const loginUser = async ({ email, password }: LoginData) => {
-  try {
-    if (isPasswordTooLong(password)) {
-      throw new AuthError('Password must not exceed 72 bytes')
-    }
+  if (isPasswordTooLong(password)) {
+    throw new AuthError(
+      'Password is too long. Please use a shorter password.',
+    )
+  }
 
+  try {
     const [users] = await db.execute<UserRow[]>(
       'SELECT id, name, email, password FROM users WHERE email = ?',
       [email],
     )
 
     const user = users[0]
-
     const passwordHash = user?.password ?? dummyPasswordHash
     const isPasswordValid = await bcrypt.compare(password, passwordHash)
 
@@ -120,10 +117,29 @@ export const loginUser = async ({ email, password }: LoginData) => {
       },
     }
   } catch (error) {
-    if (error instanceof Error) {
-      throw error
+    throw error
+  }
+}
+
+export const getUserById = async (userId: number) => {
+  try {
+    const [users] = await db.execute<UserProfileRow[]>(
+      'SELECT id, name, email FROM users WHERE id = ?',
+      [userId],
+    )
+
+    const user = users[0]
+
+    if (!user) {
+      throw new AuthError('User not found')
     }
 
-    throw new Error('Login failed')
+    return {
+      id: user.id,
+      name: user.name,
+      email: user.email,
+    }
+  } catch (error) {
+    throw error
   }
 }
