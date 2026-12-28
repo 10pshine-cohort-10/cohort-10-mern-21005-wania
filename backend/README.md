@@ -169,6 +169,10 @@ All notes endpoints require authentication using a Bearer token.
 | DELETE | `/notes/:id` | Move a note to trash |
 | DELETE | `/notes/:id/permanent` | Permanently delete a note |
 
+### Notes Storage
+
+Users can create and manage multiple notes in their accounts. Notes moved to Trash remain stored until permanently deleted.
+
 ### Notes Request Bodies
 
 All note requests require a valid Bearer token.
