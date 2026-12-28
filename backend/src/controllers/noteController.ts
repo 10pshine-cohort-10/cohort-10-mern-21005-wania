@@ -51,14 +51,14 @@ const isValidNote = (body: NoteBody) =>
   typeof body === 'object' &&
   typeof body.title === 'string' &&
   !!body.title.trim() &&
-  Array.from(body.title).length <= 255 &&
+  Array.from(body.title.trim()).length <= 255 &&
   typeof body.content === 'string' &&
   typeof body.tag === 'string' &&
-  Array.from(body.tag).length <= 100 &&
+  Array.from(body.tag.trim()).length <= 100 &&
   typeof body.color === 'string' &&
-  Array.from(body.color).length <= 50 &&
+  Array.from(body.color.trim()).length <= 50 &&
   typeof body.paperStyle === 'string' &&
-  Array.from(body.paperStyle).length <= 50
+  Array.from(body.paperStyle.trim()).length <= 50
 
 const handleError = (res: Response, error: unknown) => {
   const errorCode = (error as { code?: string })?.code

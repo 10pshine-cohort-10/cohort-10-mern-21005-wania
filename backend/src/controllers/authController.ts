@@ -42,6 +42,15 @@ export const signup = async (
     })
   }
 
+  if (
+    Array.from(name.trim()).length > 100 ||
+    Array.from(email.trim().toLowerCase()).length > 255
+  ) {
+    return res.status(400).json({
+      message: 'Name or email is too long.',
+    })
+  }
+
   try {
     const user = await signupUser({
       name: name.trim(),

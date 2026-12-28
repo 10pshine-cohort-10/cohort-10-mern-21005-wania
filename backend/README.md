@@ -97,6 +97,8 @@ JWT_SECRET=your_secret_key
 
 Use your own MySQL password and a strong, randomly generated JWT secret.
 
+Since this setup uses a fresh database, generate a new JWT_SECRET that is different from the one used by the previous backend. Do not reuse the previous secret. This prevents tokens issued by the previous backend from being accepted by the updated backend.
+
 The `DB_PUBLIC_KEY_PATH` variable specifies the location of your MySQL public key file.
 
 Changing `JWT_SECRET` invalidates existing login tokens, so users will need to log in again.
