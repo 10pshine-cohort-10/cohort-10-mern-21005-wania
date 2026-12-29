@@ -10,6 +10,7 @@ export type Note = {
   pinned: boolean
   deleted: boolean
   trashToken: string | null
+  version: number
 }
 
 export type NoteData = {
@@ -32,6 +33,7 @@ type ApiNote = {
   deleted: boolean
   trash_token: string | null
   updated_at: string
+  version: number
 }
 
 type DeleteNoteResponse = {
@@ -74,10 +76,11 @@ const mapNote = (note: ApiNote): Note => ({
   pinned: Boolean(note.pinned),
   deleted: Boolean(note.deleted),
   trashToken: note.trash_token ?? null,
+  version: note.version,
 })
 
-export const getNotes = async (): Promise<Note[]> => {
-  const response = await fetch('/api/notes', {
+export const getNotes = async (page: number = 1): Promise<Note[]> => {
+  const response = await fetch(`/api/notes?page=${page}`, {
     headers: getHeaders(),
   })
 
@@ -85,8 +88,8 @@ export const getNotes = async (): Promise<Note[]> => {
   return notes.map(mapNote)
 }
 
-export const getTrashNotes = async (): Promise<Note[]> => {
-  const response = await fetch('/api/notes/trash', {
+export const getTrashNotes = async (page: number = 1): Promise<Note[]> => {
+  const response = await fetch(`/api/notes/trash?page=${page}`, {
     headers: getHeaders(),
   })
 
@@ -107,11 +110,12 @@ export const createNote = async (note: NoteData) => {
 export const updateNote = async (
   noteId: number,
   note: NoteData,
+  version: number,
 ) => {
   const response = await fetch(`/api/notes/${noteId}`, {
     method: 'PUT',
     headers: getHeaders(),
-    body: JSON.stringify(note),
+    body: JSON.stringify({ ...note, version }),
   })
 
   return handleResponse(response)
@@ -120,11 +124,12 @@ export const updateNote = async (
 export const toggleFavourite = async (
   noteId: number,
   favourite: boolean,
+  version: number,
 ) => {
   const response = await fetch(`/api/notes/${noteId}/favourite`, {
     method: 'PATCH',
     headers: getHeaders(),
-    body: JSON.stringify({ favourite }),
+    body: JSON.stringify({ favourite, version }),
   })
 
   return handleResponse(response)
@@ -133,11 +138,12 @@ export const toggleFavourite = async (
 export const togglePin = async (
   noteId: number,
   pinned: boolean,
+  version: number,
 ) => {
   const response = await fetch(`/api/notes/${noteId}/pin`, {
     method: 'PATCH',
     headers: getHeaders(),
-    body: JSON.stringify({ pinned }),
+    body: JSON.stringify({ pinned, version }),
   })
 
   return handleResponse(response)
@@ -145,10 +151,12 @@ export const togglePin = async (
 
 export const deleteNote = async (
   noteId: number,
+  version: number,
 ): Promise<DeleteNoteResponse> => {
   const response = await fetch(`/api/notes/${noteId}`, {
     method: 'DELETE',
     headers: getHeaders(),
+    body: JSON.stringify({ version }),
   })
 
   return handleResponse(response)

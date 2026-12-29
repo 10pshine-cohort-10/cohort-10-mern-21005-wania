@@ -212,8 +212,6 @@
   background: #F0E9FF;
 }
 
-/* Rich text editor */
-
 .note-editor {
   min-height: 420px;
   overflow: visible;
@@ -245,8 +243,6 @@
 .note-editor.paper-purple {
   background: #F0E9FF;
 }
-
-/* Toolbar */
 
 .editor-toolbar {
   position: relative;
@@ -303,8 +299,6 @@
   margin: 0 4px;
   background: #E0E7F0;
 }
-
-/* Dropdown menus */
 
 .toolbar-dropdown-wrap {
   position: relative;
@@ -387,8 +381,6 @@
   cursor: pointer;
 }
 
-/* Writing area */
-
 .note-writing-area {
   min-height: 350px;
   padding: 22px;
@@ -433,8 +425,6 @@
   accent-color: #347CC1;
 }
 
-/* Paper styles */
-
 .theme-dotted .note-writing-area {
   background-image: radial-gradient(#91A9C4 1px, transparent 1px);
   background-size: 18px 18px;
@@ -456,15 +446,11 @@
   background-size: 22px 22px;
 }
 
-/* Error message below title */
-
 .title-error {
   margin: 7px 0 0;
   color: #DC2626;
   font-size: 13px;
 }
-
-/* Footer buttons */
 
 .create-note-footer {
   display: flex;
@@ -502,7 +488,11 @@
   background: #1F4979;
 }
 
-/* Notification at the top */
+.cancel-note-button:disabled,
+.save-note-button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
 
 .note-notification {
   position: fixed;
@@ -548,7 +538,111 @@
   }
 }
 
-/* Responsive layout */
+.tag-popup-overlay {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 100vh;
+  padding: 20px;
+  box-sizing: border-box;
+  background: rgba(25, 35, 50, 0.4);
+  z-index: 9999;
+}
+
+.tag-popup {
+  position: relative;
+  width: 100%;
+  max-width: 380px;
+  padding: 24px;
+  box-sizing: border-box;
+  background: #FFFFFF;
+  border: 1px solid #E8EDF5;
+  border-radius: 14px;
+  box-shadow: 0 10px 35px rgba(40, 70, 110, 0.15);
+  font-family: inherit;
+  color: #26364A;
+}
+
+.tag-popup-heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 22px;
+  color: #285A91;
+}
+
+.tag-popup-heading h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  color: #26364A;
+}
+
+.tag-popup-field {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.tag-popup-field label {
+  font-size: 13px;
+  font-weight: 600;
+  color: #52647A;
+}
+
+.tag-popup-field input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 12px;
+  background: #FFFFFF;
+  border: 1px solid #DCE4EF;
+  border-radius: 8px;
+  outline: none;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 400;
+  color: #26364A;
+}
+
+.tag-popup-field input:focus {
+  border-color: #75A7E8;
+  box-shadow: 0 0 0 3px rgba(117, 167, 232, 0.12);
+}
+
+.tag-popup-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 24px;
+}
+
+.tag-popup-buttons button {
+  padding: 9px 20px;
+  border: none;
+  border-radius: 7px;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.tag-popup-cancel {
+  background: #F1F5F9;
+  color: #64748B;
+}
+
+.tag-popup-save {
+  background: #285A91;
+  color: #FFFFFF;
+}
+
+.tag-popup-save:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
 
 @media (max-width: 650px) {
   .create-note-page {
@@ -618,10 +712,4 @@
   .editor-toolbar {
     flex-wrap: wrap;
   }
-}
-
-.cancel-note-button:disabled,
-.save-note-button:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
 }

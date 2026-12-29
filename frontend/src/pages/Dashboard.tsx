@@ -1,24 +1,8 @@
-
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
-  LayoutDashboard,
-  Notebook,
-  NotebookPen,
-  Heart,
-  Pin,
-  Trash2,
-  Sun,
-  Moon,
-  Plus,
-  UserCircle,
-  MoreHorizontal,
-  CalendarDays,
-  RotateCcw,
-  Pencil,
-  PencilLine,
-  Tags,
-  LogOut,
+  LayoutDashboard, Notebook, NotebookPen, Heart, Pin, Trash2, Sun, Moon, Plus, UserCircle,
+  MoreHorizontal, CalendarDays, RotateCcw, Pencil, PencilLine, Tags, LogOut,
 } from 'lucide-react'
 
 import {
@@ -48,6 +32,8 @@ const allowedViews = [
   'Trash',
   'View Profile',
 ]
+
+const NOTES_PER_PAGE = 20
 
 function getSafeNoteContent(content: string) {
   const container = document.createElement('div')
@@ -149,6 +135,15 @@ function Dashboard() {
   const [isLoading, setIsLoading] = useState(true)
   const [dashboardError, setDashboardError] = useState('')
 
+  const [notesPage, setNotesPage] = useState(1)
+  const [trashPage, setTrashPage] = useState(1)
+
+  const [hasMoreNotes, setHasMoreNotes] = useState(false)
+  const [hasMoreTrash, setHasMoreTrash] = useState(false)
+
+  const [isLoadingMoreNotes, setIsLoadingMoreNotes] = useState(false)
+  const [isLoadingMoreTrash, setIsLoadingMoreTrash] = useState(false)
+
   const [activeView, setActiveView] = useState(() => {
     const savedView = sessionStorage.getItem('activeView')
 
@@ -174,11 +169,14 @@ function Dashboard() {
         setUser(currentUser)
 
         const [activeNotes, trashNotes] = await Promise.all([
-          getNotes(),
-          getTrashNotes(),
+          getNotes(1),
+          getTrashNotes(1),
         ])
 
         setNotes([...activeNotes, ...trashNotes])
+
+        setHasMoreNotes(activeNotes.length === NOTES_PER_PAGE)
+        setHasMoreTrash(trashNotes.length === NOTES_PER_PAGE)
       } catch (error) {
         const message =
           error instanceof Error ? error.message : 'Unable to load dashboard'
@@ -229,18 +227,82 @@ function Dashboard() {
             ? notes.filter((note) => note.deleted)
             : sortedNotes
 
+  const loadMoreNotes = async () => {
+    if (isLoadingMoreNotes || !hasMoreNotes) return
+
+    try {
+      setIsLoadingMoreNotes(true)
+
+      const nextPage = notesPage + 1
+      const nextNotes = await getNotes(nextPage)
+
+      setNotes((current) => {
+        const existingIds = new Set(current.map((note) => note.id))
+
+        return [
+          ...current,
+          ...nextNotes.filter((note) => !existingIds.has(note.id)),
+        ]
+      })
+
+      setNotesPage(nextPage)
+      setHasMoreNotes(nextNotes.length === NOTES_PER_PAGE)
+      setDashboardError('')
+    } catch (error) {
+      setDashboardError(
+        error instanceof Error ? error.message : 'Unable to load more notes'
+      )
+    } finally {
+      setIsLoadingMoreNotes(false)
+    }
+  }
+
+  const loadMoreTrash = async () => {
+    if (isLoadingMoreTrash || !hasMoreTrash) return
+
+    try {
+      setIsLoadingMoreTrash(true)
+
+      const nextPage = trashPage + 1
+      const nextNotes = await getTrashNotes(nextPage)
+
+      setNotes((current) => {
+        const existingIds = new Set(current.map((note) => note.id))
+
+        return [
+          ...current,
+          ...nextNotes.filter((note) => !existingIds.has(note.id)),
+        ]
+      })
+
+      setTrashPage(nextPage)
+      setHasMoreTrash(nextNotes.length === NOTES_PER_PAGE)
+      setDashboardError('')
+    } catch (error) {
+      setDashboardError(
+        error instanceof Error ? error.message : 'Unable to load more trash'
+      )
+    } finally {
+      setIsLoadingMoreTrash(false)
+    }
+  }
+
   const toggleFavourite = async (id: number) => {
     const note = notes.find((item) => item.id === id)
 
     if (!note) return
 
     try {
-      await toggleFavouriteApi(id, !note.favourite)
+      await toggleFavouriteApi(id, !note.favourite, note.version)
 
       setNotes((current) =>
         current.map((item) =>
           item.id === id
-            ? { ...item, favourite: !item.favourite }
+            ? {
+                ...item,
+                favourite: !item.favourite,
+                version: item.version + 1,
+              }
             : item
         )
       )
@@ -259,12 +321,16 @@ function Dashboard() {
     if (!note) return
 
     try {
-      await togglePinApi(id, !note.pinned)
+      await togglePinApi(id, !note.pinned, note.version)
 
       setNotes((current) =>
         current.map((item) =>
           item.id === id
-            ? { ...item, pinned: !item.pinned }
+            ? {
+                ...item,
+                pinned: !item.pinned,
+                version: item.version + 1,
+              }
             : item
         )
       )
@@ -278,20 +344,25 @@ function Dashboard() {
   }
 
   const deleteNote = async (id: number) => {
+    const note = notes.find((item) => item.id === id)
+
+    if (!note) return
+
     try {
-      const result = await deleteNoteApi(id)
+      const result = await deleteNoteApi(id, note.version)
 
       setNotes((current) =>
-        current.map((note) =>
-          note.id === id
+        current.map((item) =>
+          item.id === id
             ? {
-                ...note,
+                ...item,
                 deleted: true,
                 favourite: false,
                 pinned: false,
                 trashToken: result.trashToken,
+                version: item.version + 1,
               }
-            : note
+            : item
         )
       )
 
@@ -320,7 +391,12 @@ function Dashboard() {
       setNotes((current) =>
         current.map((item) =>
           item.id === id
-            ? { ...item, deleted: false, trashToken: null }
+            ? {
+                ...item,
+                deleted: false,
+                trashToken: null,
+                version: item.version + 1,
+              }
             : item
         )
       )
@@ -529,8 +605,8 @@ function Dashboard() {
         {activeView === 'View Profile' ? (
           <section className="profile-page">
             <div className="profile-page-heading">
-              <h1>My Profile</h1>
-              <p>View and manage your account information.</p>
+              <h1>Your Profile</h1>
+              <p>View your account information.</p>
             </div>
 
             <div className="profile-card">
@@ -541,7 +617,6 @@ function Dashboard() {
 
                 <div className="profile-header-details">
                   <h2>{userName}</h2>
-                  <p>{userEmail || 'Email not available'}</p>
                 </div>
               </div>
 
@@ -700,7 +775,7 @@ function Dashboard() {
                               border: `1px solid ${tagStyle.border}`,
                             }}
                           >
-                            {note.tag}
+                            {note.tag || 'No Tag'}
                           </span>
 
                           <div className="note-actions">
@@ -819,6 +894,28 @@ function Dashboard() {
                     )
                   })}
                 </div>
+              )}
+
+              {activeView === 'All Notes' && hasMoreNotes && (
+                <button
+                  className="create-note-button"
+                  type="button"
+                  onClick={loadMoreNotes}
+                  disabled={isLoadingMoreNotes}
+                >
+                  {isLoadingMoreNotes ? 'Loading...' : 'Load More'}
+                </button>
+              )}
+
+              {activeView === 'Trash' && hasMoreTrash && (
+                <button
+                  className="create-note-button"
+                  type="button"
+                  onClick={loadMoreTrash}
+                  disabled={isLoadingMoreTrash}
+                >
+                  {isLoadingMoreTrash ? 'Loading...' : 'Load More'}
+                </button>
               )}
             </section>
           </>
