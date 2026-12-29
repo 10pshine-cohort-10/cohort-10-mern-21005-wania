@@ -10,22 +10,69 @@ import './App.css'
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const [isAuthenticated, setIsAuthenticated] = useState<boolean | null>(null)
+  const [hasError, setHasError] = useState(false)
+  const [retryCount, setRetryCount] = useState(0)
+
+  useEffect(() => {
+    const handleUnauthorized = () => {
+      setHasError(false)
+      setIsAuthenticated(false)
+    }
+
+    window.addEventListener('auth:unauthorized', handleUnauthorized)
+
+    return () => {
+      window.removeEventListener('auth:unauthorized', handleUnauthorized)
+    }
+  }, [])
 
   useEffect(() => {
     let isActive = true
+    const token = sessionStorage.getItem('token')
+
+    if (!token) {
+      setIsAuthenticated(false)
+      return () => {
+        isActive = false
+      }
+    }
+
+    setHasError(false)
 
     getCurrentUser()
       .then(() => {
         if (isActive) setIsAuthenticated(true)
       })
       .catch(() => {
-        if (isActive) setIsAuthenticated(false)
+        if (isActive) {
+          if (sessionStorage.getItem('token')) {
+            setHasError(true)
+          } else {
+            setIsAuthenticated(false)
+          }
+        }
       })
 
     return () => {
       isActive = false
     }
-  }, [])
+  }, [retryCount])
+
+  if (hasError) {
+    return (
+      <div>
+        <p>Unable to verify your session. Please check your connection and try again.</p>
+        <button
+          onClick={() => {
+            setIsAuthenticated(null)
+            setRetryCount((count) => count + 1)
+          }}
+        >
+          Retry
+        </button>
+      </div>
+    )
+  }
 
   if (isAuthenticated === null) {
     return <div>Checking session...</div>

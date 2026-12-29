@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import DOMPurify from 'dompurify'
 import {
   LayoutDashboard, Notebook, NotebookPen, Heart, Pin, Trash2, Sun, Moon, Plus, UserCircle,
   MoreHorizontal, CalendarDays, RotateCcw, Pencil, PencilLine, Tags, LogOut,
@@ -36,28 +37,7 @@ const allowedViews = [
 const NOTES_PER_PAGE = 20
 
 function getSafeNoteContent(content: string) {
-  const container = document.createElement('div')
-  container.innerHTML = content
-
-  container.querySelectorAll(
-    'script, style, iframe, object, embed, form'
-  ).forEach((element) => element.remove())
-
-  container.querySelectorAll('*').forEach((element) => {
-    Array.from(element.attributes).forEach((attribute) => {
-      if (
-        attribute.name.toLowerCase().startsWith('on') ||
-        (
-          ['href', 'src'].includes(attribute.name.toLowerCase()) &&
-          /^\s*javascript:/i.test(attribute.value)
-        )
-      ) {
-        element.removeAttribute(attribute.name)
-      }
-    })
-  })
-
-  return container.innerHTML
+  return DOMPurify.sanitize(content)
 }
 
 function getTagStyle(tag: string) {
@@ -134,6 +114,8 @@ function Dashboard() {
   const [notes, setNotes] = useState<Note[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [dashboardError, setDashboardError] = useState('')
+  const [notesError, setNotesError] = useState('')
+  const [trashError, setTrashError] = useState('')
 
   const [notesPage, setNotesPage] = useState(1)
   const [trashPage, setTrashPage] = useState(1)
@@ -168,15 +150,38 @@ function Dashboard() {
         const currentUser = await getCurrentUser()
         setUser(currentUser)
 
-        const [activeNotes, trashNotes] = await Promise.all([
+        const [activeResult, trashResult] = await Promise.allSettled([
           getNotes(1),
           getTrashNotes(1),
         ])
 
-        setNotes([...activeNotes, ...trashNotes])
+        if (activeResult.status === 'fulfilled') {
+          setNotes((current) => [
+            ...current.filter((note) => note.deleted),
+            ...activeResult.value,
+          ])
+          setHasMoreNotes(activeResult.value.length === NOTES_PER_PAGE)
+        } else {
+          setNotesError(
+            activeResult.reason instanceof Error
+              ? activeResult.reason.message
+              : 'Unable to load notes.'
+          )
+        }
 
-        setHasMoreNotes(activeNotes.length === NOTES_PER_PAGE)
-        setHasMoreTrash(trashNotes.length === NOTES_PER_PAGE)
+        if (trashResult.status === 'fulfilled') {
+          setNotes((current) => [
+            ...current.filter((note) => !note.deleted),
+            ...trashResult.value,
+          ])
+          setHasMoreTrash(trashResult.value.length === NOTES_PER_PAGE)
+        } else {
+          setTrashError(
+            trashResult.reason instanceof Error
+              ? trashResult.reason.message
+              : 'Unable to load trash.'
+          )
+        }
       } catch (error) {
         const message =
           error instanceof Error ? error.message : 'Unable to load dashboard'
@@ -247,10 +252,10 @@ function Dashboard() {
 
       setNotesPage(nextPage)
       setHasMoreNotes(nextNotes.length === NOTES_PER_PAGE)
-      setDashboardError('')
+      setNotesError('')
     } catch (error) {
-      setDashboardError(
-        error instanceof Error ? error.message : 'Unable to load more notes'
+      setNotesError(
+        error instanceof Error ? error.message : 'Unable to load more notes.'
       )
     } finally {
       setIsLoadingMoreNotes(false)
@@ -277,10 +282,70 @@ function Dashboard() {
 
       setTrashPage(nextPage)
       setHasMoreTrash(nextNotes.length === NOTES_PER_PAGE)
-      setDashboardError('')
+      setTrashError('')
     } catch (error) {
-      setDashboardError(
-        error instanceof Error ? error.message : 'Unable to load more trash'
+      setTrashError(
+        error instanceof Error ? error.message : 'Unable to load more trash.'
+      )
+    } finally {
+      setIsLoadingMoreTrash(false)
+    }
+  }
+
+  const retryNotes = async () => {
+    if (isLoadingMoreNotes) return
+
+    try {
+      setIsLoadingMoreNotes(true)
+
+      const nextPage = hasMoreNotes ? notesPage + 1 : 1
+      const nextNotes = await getNotes(nextPage)
+
+      setNotes((current) => {
+        const existingIds = new Set(current.map((note) => note.id))
+
+        return [
+          ...current,
+          ...nextNotes.filter((note) => !existingIds.has(note.id)),
+        ]
+      })
+
+      setNotesPage(nextPage)
+      setHasMoreNotes(nextNotes.length === NOTES_PER_PAGE)
+      setNotesError('')
+    } catch (error) {
+      setNotesError(
+        error instanceof Error ? error.message : 'Unable to load notes.'
+      )
+    } finally {
+      setIsLoadingMoreNotes(false)
+    }
+  }
+
+  const retryTrash = async () => {
+    if (isLoadingMoreTrash) return
+
+    try {
+      setIsLoadingMoreTrash(true)
+
+      const nextPage = hasMoreTrash ? trashPage + 1 : 1
+      const nextNotes = await getTrashNotes(nextPage)
+
+      setNotes((current) => {
+        const existingIds = new Set(current.map((note) => note.id))
+
+        return [
+          ...current,
+          ...nextNotes.filter((note) => !existingIds.has(note.id)),
+        ]
+      })
+
+      setTrashPage(nextPage)
+      setHasMoreTrash(nextNotes.length === NOTES_PER_PAGE)
+      setTrashError('')
+    } catch (error) {
+      setTrashError(
+        error instanceof Error ? error.message : 'Unable to load trash.'
       )
     } finally {
       setIsLoadingMoreTrash(false)
@@ -673,8 +738,36 @@ function Dashboard() {
                 )}
               </div>
 
+              {activeView !== 'Trash' && notesError && (
+                <div className="error-message" role="alert">
+                  <p>{notesError}</p>
+                  <button
+                    type="button"
+                    onClick={retryNotes}
+                    disabled={isLoadingMoreNotes}
+                  >
+                    {isLoadingMoreNotes ? 'Loading...' : 'Retry'}
+                  </button>
+                </div>
+              )}
+
+              {activeView === 'Trash' && trashError && (
+                <div className="error-message" role="alert">
+                  <p>{trashError}</p>
+                  <button
+                    type="button"
+                    onClick={retryTrash}
+                    disabled={isLoadingMoreTrash}
+                  >
+                    {isLoadingMoreTrash ? 'Loading...' : 'Retry'}
+                  </button>
+                </div>
+              )}
+
               {displayedNotes.length === 0 ? (
-                activeView === 'Dashboard' && activeNotes.length === 0 ? (
+                activeView === 'Dashboard' &&
+                activeNotes.length === 0 &&
+                !notesError ? (
                   <section className="empty-dashboard-guide">
                     <div className="guide-intro">
                       <span className="guide-label">GETTING STARTED</span>
@@ -734,9 +827,13 @@ function Dashboard() {
                       {activeView === 'Trash'
                         ? 'Your trash is empty.'
                         : activeView === 'Favourites'
-                          ? 'No favourite notes yet.'
+                          ? hasMoreNotes
+                            ? 'No favourites found on the loaded pages.'
+                            : 'No favourite notes yet.'
                           : activeView === 'Pinned Notes'
-                            ? 'No pinned notes yet.'
+                            ? hasMoreNotes
+                              ? 'No pinned notes found on the loaded pages.'
+                              : 'No pinned notes yet.'
                             : 'No notes yet.'}
                     </h3>
 
@@ -896,16 +993,19 @@ function Dashboard() {
                 </div>
               )}
 
-              {activeView === 'All Notes' && hasMoreNotes && (
-                <button
-                  className="create-note-button"
-                  type="button"
-                  onClick={loadMoreNotes}
-                  disabled={isLoadingMoreNotes}
-                >
-                  {isLoadingMoreNotes ? 'Loading...' : 'Load More'}
-                </button>
-              )}
+              {(activeView === 'All Notes' ||
+                activeView === 'Favourites' ||
+                activeView === 'Pinned Notes') &&
+                hasMoreNotes && (
+                  <button
+                    className="create-note-button"
+                    type="button"
+                    onClick={loadMoreNotes}
+                    disabled={isLoadingMoreNotes}
+                  >
+                    {isLoadingMoreNotes ? 'Loading...' : 'Load More'}
+                  </button>
+                )}
 
               {activeView === 'Trash' && hasMoreTrash && (
                 <button

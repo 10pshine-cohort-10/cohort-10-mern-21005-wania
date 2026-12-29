@@ -681,9 +681,9 @@
     padding: 7px 5px;
   }
 
-  .editor-toolbar button,
-  .toolbar-colour,
-  .toolbar-icon-button {
+  .editor-toolbar > button,
+  .editor-toolbar .toolbar-colour,
+  .editor-toolbar .toolbar-icon-button {
     flex-basis: 27px;
     width: 27px;
   }
@@ -691,25 +691,9 @@
   .toolbar-dropdown {
     top: calc(100% + 5px);
   }
-}
 
-@media (max-width: 400px) {
-  .note-details-row {
-    align-items: flex-start;
-    flex-direction: column;
-  }
-
-  .tag-options {
-    flex-wrap: wrap;
-  }
-
-  .create-note-footer button {
-    flex: 1;
-  }
-}
-
-@media (max-width: 900px) {
-  .editor-toolbar {
-    flex-wrap: wrap;
+  .toolbar-dropdown button {
+    width: 100%;
+    flex-basis: auto;
   }
 }

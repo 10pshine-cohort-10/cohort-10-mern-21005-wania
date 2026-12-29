@@ -36,10 +36,60 @@ type ApiNote = {
   version: number
 }
 
-type DeleteNoteResponse = {
+type MessageResponse = {
   message: string
+}
+
+type CreateNoteResponse = MessageResponse & {
+  noteId: number
+}
+
+type DeleteNoteResponse = MessageResponse & {
   trashToken: string
 }
+
+const isApiNote = (data: unknown): data is ApiNote => {
+  if (!data || typeof data !== 'object') {
+    return false
+  }
+
+  const note = data as Record<string, unknown>
+
+  return (
+    typeof note.id === 'number' &&
+    typeof note.title === 'string' &&
+    typeof note.content === 'string' &&
+    typeof note.tag === 'string' &&
+    typeof note.color === 'string' &&
+    typeof note.paper_style === 'string' &&
+    typeof note.favourite === 'boolean' &&
+    typeof note.pinned === 'boolean' &&
+    typeof note.deleted === 'boolean' &&
+    (typeof note.trash_token === 'string' || note.trash_token === null) &&
+    typeof note.updated_at === 'string' &&
+    typeof note.version === 'number'
+  )
+}
+
+const isApiNoteArray = (data: unknown): data is ApiNote[] =>
+  Array.isArray(data) && data.every(isApiNote)
+
+const isMessageResponse = (data: unknown): data is MessageResponse =>
+  !!data &&
+  typeof data === 'object' &&
+  typeof (data as Record<string, unknown>).message === 'string'
+
+const isCreateNoteResponse = (
+  data: unknown,
+): data is CreateNoteResponse =>
+  isMessageResponse(data) &&
+  typeof (data as Record<string, unknown>).noteId === 'number'
+
+const isDeleteNoteResponse = (
+  data: unknown,
+): data is DeleteNoteResponse =>
+  isMessageResponse(data) &&
+  typeof (data as Record<string, unknown>).trashToken === 'string'
 
 const getHeaders = (): Record<string, string> => {
   const token = sessionStorage.getItem('token')
@@ -50,15 +100,30 @@ const getHeaders = (): Record<string, string> => {
   }
 }
 
-const handleResponse = async (response: Response) => {
-  const data = await response.json().catch(() => ({}))
+const handleResponse = async <T>(
+  response: Response,
+  isValidResponse: (data: unknown) => data is T,
+): Promise<T> => {
+  const data: unknown = await response.json().catch(() => ({}))
 
   if (response.status === 401) {
     sessionStorage.removeItem('token')
+    window.dispatchEvent(new Event('auth:unauthorized'))
   }
 
   if (!response.ok) {
-    throw new Error(data.message || 'Something went wrong')
+    const message =
+      data &&
+      typeof data === 'object' &&
+      typeof (data as Record<string, unknown>).message === 'string'
+        ? (data as Record<string, string>).message
+        : 'Something went wrong'
+
+    throw new Error(message)
+  }
+
+  if (!isValidResponse(data)) {
+    throw new Error('Invalid server response')
   }
 
   return data
@@ -84,7 +149,7 @@ export const getNotes = async (page: number = 1): Promise<Note[]> => {
     headers: getHeaders(),
   })
 
-  const notes: ApiNote[] = await handleResponse(response)
+  const notes = await handleResponse(response, isApiNoteArray)
   return notes.map(mapNote)
 }
 
@@ -93,60 +158,62 @@ export const getTrashNotes = async (page: number = 1): Promise<Note[]> => {
     headers: getHeaders(),
   })
 
-  const notes: ApiNote[] = await handleResponse(response)
+  const notes = await handleResponse(response, isApiNoteArray)
   return notes.map(mapNote)
 }
 
-export const createNote = async (note: NoteData) => {
+export const createNote = async (
+  note: NoteData,
+): Promise<CreateNoteResponse> => {
   const response = await fetch('/api/notes', {
     method: 'POST',
     headers: getHeaders(),
     body: JSON.stringify(note),
   })
 
-  return handleResponse(response)
+  return handleResponse(response, isCreateNoteResponse)
 }
 
 export const updateNote = async (
   noteId: number,
   note: NoteData,
   version: number,
-) => {
+): Promise<MessageResponse> => {
   const response = await fetch(`/api/notes/${noteId}`, {
     method: 'PUT',
     headers: getHeaders(),
     body: JSON.stringify({ ...note, version }),
   })
 
-  return handleResponse(response)
+  return handleResponse(response, isMessageResponse)
 }
 
 export const toggleFavourite = async (
   noteId: number,
   favourite: boolean,
   version: number,
-) => {
+): Promise<MessageResponse> => {
   const response = await fetch(`/api/notes/${noteId}/favourite`, {
     method: 'PATCH',
     headers: getHeaders(),
     body: JSON.stringify({ favourite, version }),
   })
 
-  return handleResponse(response)
+  return handleResponse(response, isMessageResponse)
 }
 
 export const togglePin = async (
   noteId: number,
   pinned: boolean,
   version: number,
-) => {
+): Promise<MessageResponse> => {
   const response = await fetch(`/api/notes/${noteId}/pin`, {
     method: 'PATCH',
     headers: getHeaders(),
     body: JSON.stringify({ pinned, version }),
   })
 
-  return handleResponse(response)
+  return handleResponse(response, isMessageResponse)
 }
 
 export const deleteNote = async (
@@ -159,31 +226,31 @@ export const deleteNote = async (
     body: JSON.stringify({ version }),
   })
 
-  return handleResponse(response)
+  return handleResponse(response, isDeleteNoteResponse)
 }
 
 export const restoreNote = async (
   noteId: number,
   trashToken: string,
-) => {
+): Promise<MessageResponse> => {
   const response = await fetch(`/api/notes/${noteId}/restore`, {
     method: 'PATCH',
     headers: getHeaders(),
     body: JSON.stringify({ trashToken }),
   })
 
-  return handleResponse(response)
+  return handleResponse(response, isMessageResponse)
 }
 
 export const permanentlyDeleteNote = async (
   noteId: number,
   trashToken: string,
-) => {
+): Promise<MessageResponse> => {
   const response = await fetch(`/api/notes/${noteId}/permanent`, {
     method: 'DELETE',
     headers: getHeaders(),
     body: JSON.stringify({ trashToken }),
   })
 
-  return handleResponse(response)
+  return handleResponse(response, isMessageResponse)
 }

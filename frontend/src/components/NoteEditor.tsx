@@ -1,7 +1,18 @@
 import { useRef, useState } from 'react'
 import type { RefObject } from 'react'
-import {Bold, Italic, Underline, Strikethrough, Palette, Highlighter, List, ListOrdered, 
-ListChecks, Undo, Redo,} from 'lucide-react'
+import {
+  Bold,
+  Italic,
+  Underline,
+  Strikethrough,
+  Palette,
+  Highlighter,
+  List,
+  ListOrdered,
+  ListChecks,
+  Undo,
+  Redo,
+} from 'lucide-react'
 
 type ToolbarMenu = 'heading' | 'font' | 'size' | 'highlight' | null
 
@@ -81,10 +92,32 @@ function NoteEditor({
     }
 
     const selectedContent = range.extractContents()
+    const container = document.createElement('div')
     const span = document.createElement('span')
 
+    container.appendChild(selectedContent)
+
+    const styleProperties = Object.keys(styles)
+
+    container.querySelectorAll('*').forEach((element) => {
+      const child = element as HTMLElement
+
+      styleProperties.forEach((property) => {
+        const cssProperty = property.replace(
+          /[A-Z]/g,
+          (letter: string) => `-${letter.toLowerCase()}`
+        )
+
+        child.style.removeProperty(cssProperty)
+      })
+    })
+
     Object.assign(span.style, styles)
-    span.appendChild(selectedContent)
+
+    while (container.firstChild) {
+      span.appendChild(container.firstChild)
+    }
+
     range.insertNode(span)
 
     const newRange = document.createRange()

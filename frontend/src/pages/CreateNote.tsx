@@ -255,15 +255,15 @@ function CreateNote() {
         navigate('/dashboard')
       }, 500)
     } catch (error) {
+      isSaving.current = false
+      setIsSavingNote(false)
+
       setNotificationType('error')
       setNotification(
         error instanceof Error
           ? error.message
           : 'Unable to save your note.'
       )
-    } finally {
-      isSaving.current = false
-      setIsSavingNote(false)
     }
   }
 
