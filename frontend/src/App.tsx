@@ -30,14 +30,14 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
     let isActive = true
     const token = sessionStorage.getItem('token')
 
+    setHasError(false)
+
     if (!token) {
       setIsAuthenticated(false)
       return () => {
         isActive = false
       }
     }
-
-    setHasError(false)
 
     getCurrentUser()
       .then(() => {

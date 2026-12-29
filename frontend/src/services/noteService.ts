@@ -85,9 +85,7 @@ const isCreateNoteResponse = (
   isMessageResponse(data) &&
   typeof (data as Record<string, unknown>).noteId === 'number'
 
-const isDeleteNoteResponse = (
-  data: unknown,
-): data is DeleteNoteResponse =>
+const isDeleteNoteResponse = (data: unknown): data is DeleteNoteResponse =>
   isMessageResponse(data) &&
   typeof (data as Record<string, unknown>).trashToken === 'string'
 
@@ -112,11 +110,14 @@ const handleResponse = async <T>(
   }
 
   if (!response.ok) {
+    const responseMessage =
+      data && typeof data === 'object'
+        ? (data as Record<string, unknown>).message
+        : null
+
     const message =
-      data &&
-      typeof data === 'object' &&
-      typeof (data as Record<string, unknown>).message === 'string'
-        ? (data as Record<string, string>).message
+      typeof responseMessage === 'string' && responseMessage.trim()
+        ? responseMessage
         : 'Something went wrong'
 
     throw new Error(message)
