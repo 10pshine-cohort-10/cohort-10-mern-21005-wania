@@ -16,8 +16,16 @@ const errorHandler: ErrorRequestHandler = (error, req, res, next) => {
     errorType = 'request_too_large'
   }
 
+  const errorDetails =
+    errorType === 'unexpected_error' && error instanceof Error
+      ? {
+          errorName: error.name,
+          stackFrames: error.stack?.split('\n').slice(1),
+        }
+      : {}
+
   logger.error(
-    { statusCode, errorType },
+    { statusCode, errorType, ...errorDetails },
     'An unexpected error occurred'
   )
 
