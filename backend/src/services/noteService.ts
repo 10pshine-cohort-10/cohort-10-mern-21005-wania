@@ -35,13 +35,17 @@ const normalizeNotes = (notes: Note[]): Note[] =>
   }))
 
 const isActiveNote = async (userId: number, noteId: number) => {
-  const [notes] = await db.execute<RowDataPacket[]>(
-    `SELECT id FROM notes
-     WHERE id = ? AND user_id = ? AND deleted = FALSE`,
-    [noteId, userId],
-  )
+  try {
+    const [notes] = await db.execute<RowDataPacket[]>(
+      `SELECT id FROM notes
+       WHERE id = ? AND user_id = ? AND deleted = FALSE`,
+      [noteId, userId],
+    )
 
-  return notes.length > 0
+    return notes.length > 0
+  } catch (error) {
+    throw error
+  }
 }
 
 export const createNote = async (userId: number, note: NoteData) => {

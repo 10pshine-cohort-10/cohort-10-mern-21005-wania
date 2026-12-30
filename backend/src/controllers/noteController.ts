@@ -36,6 +36,18 @@ type DeleteBody = {
   version: number
 }
 
+type MessageResponse = {
+  message: string
+}
+
+type CreateNoteResponse = MessageResponse & {
+  noteId: number
+}
+
+type DeleteNoteResponse = MessageResponse & {
+  trashToken: string | null
+}
+
 const VERSION_ERROR = 'This note has been updated. Please refresh and try again.'
 
 const isValidVersion = (version: number) =>
@@ -80,8 +92,8 @@ const handleError = (res: Response, error: unknown) => {
 }
 
 export const createNote = async (
-  req: Request<{}, any, NoteBody>,
-  res: Response,
+  req: Request<{}, CreateNoteResponse | MessageResponse, NoteBody>,
+  res: Response<CreateNoteResponse | MessageResponse>,
 ) => {
   try {
     if (!req.body || !isValidNote(req.body)) {
@@ -150,8 +162,8 @@ export const getTrashNotes = async (req: Request, res: Response) => {
 }
 
 export const updateNote = async (
-  req: Request<NoteParams, any, UpdateNoteBody>,
-  res: Response,
+  req: Request<NoteParams, MessageResponse, UpdateNoteBody>,
+  res: Response<MessageResponse>,
 ) => {
   try {
     const noteId = Number(req.params.id)
@@ -215,8 +227,8 @@ export const updateNote = async (
 }
 
 export const toggleFavourite = async (
-  req: Request<NoteParams, any, FavouriteBody>,
-  res: Response,
+  req: Request<NoteParams, MessageResponse, FavouriteBody>,
+  res: Response<MessageResponse>,
 ) => {
   try {
     const noteId = Number(req.params.id)
@@ -270,8 +282,8 @@ export const toggleFavourite = async (
 }
 
 export const togglePin = async (
-  req: Request<NoteParams, any, PinBody>,
-  res: Response,
+  req: Request<NoteParams, MessageResponse, PinBody>,
+  res: Response<MessageResponse>,
 ) => {
   try {
     const noteId = Number(req.params.id)
@@ -325,8 +337,8 @@ export const togglePin = async (
 }
 
 export const deleteNote = async (
-  req: Request<NoteParams, any, DeleteBody>,
-  res: Response,
+  req: Request<NoteParams, MessageResponse, DeleteBody>,
+  res: Response<DeleteNoteResponse | MessageResponse>,
 ) => {
   try {
     const noteId = Number(req.params.id)
@@ -373,8 +385,8 @@ export const deleteNote = async (
 }
 
 export const restoreNote = async (
-  req: Request<NoteParams, any, TrashBody>,
-  res: Response,
+  req: Request<NoteParams, MessageResponse, TrashBody>,
+  res: Response<MessageResponse>,
 ) => {
   try {
     const noteId = Number(req.params.id)
@@ -416,8 +428,8 @@ export const restoreNote = async (
 }
 
 export const permanentlyDeleteNote = async (
-  req: Request<NoteParams, any, TrashBody>,
-  res: Response,
+  req: Request<NoteParams, MessageResponse, TrashBody>,
+  res: Response<MessageResponse>,
 ) => {
   try {
     const noteId = Number(req.params.id)
