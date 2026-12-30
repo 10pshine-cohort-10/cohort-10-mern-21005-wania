@@ -257,13 +257,21 @@ describe('NoteEditor Component', () => {
       target: { value: '#0000ff' },
     })
 
-    const spans = editor.querySelectorAll('span')
+    const textSpan = Array.from(
+      editor.querySelectorAll<HTMLSpanElement>('span')
+    ).find((span) => span.textContent === 'Test note')
+
+    expect(textSpan).toBeDefined()
+
+    expect(textSpan).toHaveStyle({
+      color: 'rgb(0, 0, 255)',
+    })
 
     expect(
-      Array.from(spans).some(
-        (span) => span.style.color === 'rgb(0, 0, 255)'
-      )
-    ).toBe(true)
+      Array.from(
+        textSpan!.querySelectorAll<HTMLElement>('*')
+      ).some((element) => element.style.color === 'rgb(255, 0, 0)')
+    ).toBe(false)
 
     expect(editor.textContent).toContain('Test note')
   })
