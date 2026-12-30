@@ -129,10 +129,13 @@ The server checks the MySQL connection before starting.
 
 The backend uses Pino for logging.
 
-- HTTP requests and responses are logged using `pino-http`.
+- HTTP request details and response status information are logged using `pino-http`.
 - User activities such as signup, login, and note operations are logged.
 - Unexpected server errors are logged using the global error handler.
-- Authorization and cookie headers are redacted to protect sensitive information.
+- Authorization and cookie headers are redacted from HTTP request logs.
+- Invalid JSON request bodies return a `400 Bad Request` response.
+- Request bodies that exceed the configured size limit return a `413 Payload Too Large` response.
+- Unexpected errors return a `500 Internal Server Error` response.
 
 The `LOG_LEVEL` environment variable controls the logging level. Its default value is `info`.
 
