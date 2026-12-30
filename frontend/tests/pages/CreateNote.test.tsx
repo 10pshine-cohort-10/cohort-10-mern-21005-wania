@@ -7,12 +7,17 @@ import {
   createNote,
   updateNote,
 } from '../../src/services/noteService'
+import { getCurrentUser } from '../../src/services/authService'
 import type { Note } from '../../src/services/noteService'
 
 jest.mock('../../src/services/noteService', () => ({
   createNote: jest.fn(),
   updateNote: jest.fn(),
   togglePin: jest.fn(),
+}))
+
+jest.mock('../../src/services/authService', () => ({
+  getCurrentUser: jest.fn(),
 }))
 
 jest.mock('../../src/components/NoteEditor', () => ({
@@ -49,10 +54,16 @@ describe('CreateNote Page', () => {
   beforeEach(() => {
     jest.clearAllMocks()
     localStorage.clear()
+
+    jest.mocked(getCurrentUser).mockResolvedValue({
+      id: 1,
+      name: 'Test User',
+      email: 'test@example.com',
+    })
   })
 
-  const renderCreateNote = (note?: Note) =>
-    render(
+  const renderCreateNote = async (note?: Note) => {
+    const result = render(
       <MemoryRouter
         initialEntries={[
           {
@@ -71,8 +82,15 @@ describe('CreateNote Page', () => {
       </MemoryRouter>,
     )
 
-  test('should display the create note page', () => {
-    renderCreateNote()
+    await waitFor(() => {
+      expect(localStorage.getItem('paperly-custom-tags-1')).toBe('[]')
+    })
+
+    return result
+  }
+
+  test('should display the create note page', async () => {
+    await renderCreateNote()
 
     expect(
       screen.getByText('Create New Note'),
@@ -87,8 +105,8 @@ describe('CreateNote Page', () => {
     ).toBeInTheDocument()
   })
 
-  test('should show an error when saving an empty note', () => {
-    renderCreateNote()
+  test('should show an error when saving an empty note', async () => {
+    await renderCreateNote()
 
     fireEvent.click(screen.getByRole('button', { name: 'Save Note' }))
 
@@ -99,8 +117,8 @@ describe('CreateNote Page', () => {
     expect(createNote).not.toHaveBeenCalled()
   })
 
-  test('should require a title when note content is entered', () => {
-    renderCreateNote()
+  test('should require a title when note content is entered', async () => {
+    await renderCreateNote()
 
     const editor = screen.getByTestId('note-editor')
 
@@ -126,7 +144,7 @@ describe('CreateNote Page', () => {
       message: 'Note created successfully',
     })
 
-    renderCreateNote()
+    await renderCreateNote()
 
     fireEvent.change(
       screen.getByPlaceholderText('Enter note title...'),
@@ -164,8 +182,8 @@ describe('CreateNote Page', () => {
     ).toBeInTheDocument()
   })
 
-  test('should display existing note details when editing', () => {
-    renderCreateNote(existingNote)
+  test('should display existing note details when editing', async () => {
+    await renderCreateNote(existingNote)
 
     expect(screen.getByText('Edit Note')).toBeInTheDocument()
 
@@ -181,7 +199,7 @@ describe('CreateNote Page', () => {
       message: 'Note updated successfully',
     })
 
-    renderCreateNote(existingNote)
+    await renderCreateNote(existingNote)
 
     fireEvent.change(
       screen.getByPlaceholderText('Enter note title...'),
@@ -212,7 +230,7 @@ describe('CreateNote Page', () => {
       new Error('Unable to save note'),
     )
 
-    renderCreateNote()
+    await renderCreateNote()
 
     fireEvent.change(
       screen.getByPlaceholderText('Enter note title...'),

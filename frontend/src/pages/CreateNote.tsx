@@ -3,6 +3,7 @@ import type { KeyboardEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { X, Plus, Pin, Tags } from 'lucide-react'
+import DOMPurify from 'dompurify'
 
 import {
   createNote,
@@ -10,6 +11,8 @@ import {
   togglePin,
   type Note,
 } from '../services/noteService'
+
+import { getCurrentUser } from '../services/authService'
 
 import NoteEditor from '../components/NoteEditor'
 import '../styles/CreateNote.css'
@@ -30,7 +33,8 @@ const paperColours: PaperColour[] = [
 
 const paperStyles = ['Plain', 'Dotted', 'Lined', 'Grid']
 const defaultTags = ['Study', 'Personal', 'Work', 'Ideas']
-const customTagsKey = 'paperly-custom-tags'
+const customTagsPrefix = 'paperly-custom-tags'
+const oldCustomTagsKey = 'paperly-custom-tags'
 
 function getUniqueCustomTags(tags: string[]) {
   const uniqueTags: string[] = []
@@ -54,8 +58,8 @@ function getUniqueCustomTags(tags: string[]) {
   return uniqueTags
 }
 
-function getSavedCustomTags() {
-  const savedTags = localStorage.getItem(customTagsKey)
+function getSavedCustomTags(storageKey: string) {
+  const savedTags = localStorage.getItem(storageKey)
 
   if (!savedTags) return []
 
@@ -89,9 +93,8 @@ function CreateNote() {
 
   const [title, setTitle] = useState(existingNote?.title || '')
   const [tag, setTag] = useState(existingNote?.tag ?? 'Personal')
-  const [customTags, setCustomTags] = useState<string[]>(
-    getSavedCustomTags
-  )
+  const [customTags, setCustomTags] = useState<string[]>([])
+  const [customTagsKey, setCustomTagsKey] = useState('')
   const [paperStyle, setPaperStyle] = useState(
     existingNote?.paperStyle || 'Plain'
   )
@@ -132,24 +135,56 @@ function CreateNote() {
 
   useEffect(() => {
     if (editorRef.current) {
-      editorRef.current.innerHTML = existingNote?.content || ''
+      editorRef.current.innerHTML = DOMPurify.sanitize(
+        existingNote?.content || '',
+        { ADD_ATTR: ['contenteditable'] }
+      )
     }
   }, [existingNote])
 
   useEffect(() => {
+    let isActive = true
+
+    const loadCustomTags = async () => {
+      try {
+        const user = await getCurrentUser()
+
+        if (!isActive) return
+
+        const storageKey = `${customTagsPrefix}-${user.id}`
+        const savedTags = getSavedCustomTags(storageKey)
+
+        const noteTags = existingNote?.tag
+          ? [...savedTags, existingNote.tag]
+          : savedTags
+
+        setCustomTagsKey(storageKey)
+        setCustomTags(getUniqueCustomTags(noteTags))
+
+        localStorage.removeItem(oldCustomTagsKey)
+      } catch {
+        if (!isActive) return
+
+        setCustomTagsKey('')
+        setCustomTags([])
+      }
+    }
+
+    loadCustomTags()
+
+    return () => {
+      isActive = false
+    }
+  }, [existingNote?.tag])
+
+  useEffect(() => {
+    if (!customTagsKey) return
+
     localStorage.setItem(
       customTagsKey,
       JSON.stringify(customTags)
     )
-  }, [customTags])
-
-  useEffect(() => {
-    if (existingNote?.tag) {
-      setCustomTags((current) =>
-        getUniqueCustomTags([...current, existingNote.tag])
-      )
-    }
-  }, [existingNote])
+  }, [customTags, customTagsKey])
 
   useEffect(() => {
     if (!notification) return
@@ -395,7 +430,7 @@ function CreateNote() {
                 className="add-tag-button"
                 type="button"
                 onClick={addTag}
-                disabled={isSavingNote}
+                disabled={isSavingNote || !customTagsKey}
               >
                 <Plus size={15} />
                 Add tag

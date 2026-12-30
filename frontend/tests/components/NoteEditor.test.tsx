@@ -36,7 +36,23 @@ function selectEditorText() {
 }
 
 beforeEach(() => {
-  document.execCommand = jest.fn().mockReturnValue(true)
+  document.execCommand = jest.fn(
+    (command: string, _showUI?: boolean, value?: string) => {
+      if (command === 'insertHTML' && value) {
+        const selection = window.getSelection()
+
+        if (selection && selection.rangeCount > 0) {
+          const range = selection.getRangeAt(0)
+          const fragment = range.createContextualFragment(value)
+
+          range.deleteContents()
+          range.insertNode(fragment)
+        }
+      }
+
+      return true
+    }
+  )
 })
 
 afterEach(() => {

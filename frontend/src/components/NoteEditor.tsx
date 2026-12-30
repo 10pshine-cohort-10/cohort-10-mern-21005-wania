@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { RefObject } from 'react'
 import {
   Bold,
@@ -31,6 +31,20 @@ function NoteEditor({
 }: NoteEditorProps) {
   const savedRangeRef = useRef<Range | null>(null)
   const [openMenu, setOpenMenu] = useState<ToolbarMenu>(null)
+
+  useEffect(() => {
+    const editor = editorRef.current
+
+    if (!editor) return
+
+    const checkboxes = editor.querySelectorAll<HTMLInputElement>(
+      'input[type="checkbox"]'
+    )
+
+    checkboxes.forEach((checkbox) => {
+      checkbox.disabled = disabled
+    })
+  }, [disabled, editorRef])
 
   const saveSelection = () => {
     if (disabled) return
@@ -97,7 +111,7 @@ function NoteEditor({
       return
     }
 
-    const selectedContent = range.extractContents()
+    const selectedContent = range.cloneContents()
     const container = document.createElement('div')
     const span = document.createElement('span')
 
@@ -124,15 +138,9 @@ function NoteEditor({
       span.appendChild(container.firstChild)
     }
 
-    range.insertNode(span)
+    document.execCommand('insertHTML', false, span.outerHTML)
 
-    const newRange = document.createRange()
-    newRange.selectNodeContents(span)
-
-    selection.removeAllRanges()
-    selection.addRange(newRange)
-
-    savedRangeRef.current = newRange.cloneRange()
+    saveSelection()
   }
 
   const applyHighlight = (colour: string) => {
