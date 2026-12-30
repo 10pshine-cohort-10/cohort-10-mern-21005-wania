@@ -11,6 +11,7 @@ function renderEditor() {
         editorRef={editorRef}
         paperColour="blue"
         paperStyle="Plain"
+        disabled={false}
       />
     )
   }

@@ -8,7 +8,7 @@ Object.defineProperty(HTMLElement.prototype, 'innerText', {
   get() {
     return this.textContent || ''
   },
-  set(value) {
+  set(value: string) {
     this.textContent = value
   },
   configurable: true,

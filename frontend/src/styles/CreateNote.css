@@ -281,7 +281,7 @@
 }
 
 .editor-toolbar button:focus-visible,
-.toolbar-colour:focus-visible {
+.toolbar-colour:focus-within {
   outline: 2px solid #75A7E8;
   outline-offset: 1px;
 }

@@ -20,17 +20,21 @@ type NoteEditorProps = {
   editorRef: RefObject<HTMLDivElement | null>
   paperColour: string
   paperStyle: string
+  disabled: boolean
 }
 
 function NoteEditor({
   editorRef,
   paperColour,
   paperStyle,
+  disabled,
 }: NoteEditorProps) {
   const savedRangeRef = useRef<Range | null>(null)
   const [openMenu, setOpenMenu] = useState<ToolbarMenu>(null)
 
   const saveSelection = () => {
+    if (disabled) return
+
     const selection = window.getSelection()
     const editor = editorRef.current
 
@@ -47,6 +51,8 @@ function NoteEditor({
   }
 
   const restoreSelection = () => {
+    if (disabled) return false
+
     const editor = editorRef.current
     const selection = window.getSelection()
     const savedRange = savedRangeRef.current
@@ -158,6 +164,8 @@ function NoteEditor({
   }
 
   const toggleMenu = (menu: Exclude<ToolbarMenu, null>) => {
+    if (disabled) return
+
     setOpenMenu((current) => current === menu ? null : menu)
   }
 
@@ -183,6 +191,7 @@ function NoteEditor({
             title="Heading"
             aria-label="Heading"
             aria-expanded={openMenu === 'heading'}
+            disabled={disabled}
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => toggleMenu('heading')}
           >
@@ -200,6 +209,7 @@ function NoteEditor({
                 <button
                   type="button"
                   key={item.value}
+                  disabled={disabled}
                   onMouseDown={(event) => event.preventDefault()}
                   onClick={() => {
                     runFormat('formatBlock', item.value)
@@ -220,6 +230,7 @@ function NoteEditor({
             title="Font"
             aria-label="Font"
             aria-expanded={openMenu === 'font'}
+            disabled={disabled}
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => toggleMenu('font')}
           >
@@ -237,6 +248,7 @@ function NoteEditor({
                 <button
                   type="button"
                   key={item.value}
+                  disabled={disabled}
                   onMouseDown={(event) => event.preventDefault()}
                   onClick={() => {
                     applyTextStyle({ fontFamily: item.value })
@@ -257,6 +269,7 @@ function NoteEditor({
             title="Font Size"
             aria-label="Font Size"
             aria-expanded={openMenu === 'size'}
+            disabled={disabled}
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => toggleMenu('size')}
           >
@@ -269,6 +282,7 @@ function NoteEditor({
                 <button
                   type="button"
                   key={size}
+                  disabled={disabled}
                   onMouseDown={(event) => event.preventDefault()}
                   onClick={() => {
                     applyTextStyle({ fontSize: size })
@@ -288,6 +302,7 @@ function NoteEditor({
           type="button"
           title="Bold"
           aria-label="Bold"
+          disabled={disabled}
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => runFormat('bold')}
         >
@@ -298,6 +313,7 @@ function NoteEditor({
           type="button"
           title="Italic"
           aria-label="Italic"
+          disabled={disabled}
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => runFormat('italic')}
         >
@@ -308,6 +324,7 @@ function NoteEditor({
           type="button"
           title="Underline"
           aria-label="Underline"
+          disabled={disabled}
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => runFormat('underline')}
         >
@@ -318,6 +335,7 @@ function NoteEditor({
           type="button"
           title="Strikethrough"
           aria-label="Strikethrough"
+          disabled={disabled}
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => runFormat('strikeThrough')}
         >
@@ -331,6 +349,7 @@ function NoteEditor({
           <input
             type="color"
             aria-label="Font Color"
+            disabled={disabled}
             onChange={(event) =>
               applyTextStyle({ color: event.target.value })
             }
@@ -344,6 +363,7 @@ function NoteEditor({
             title="Highlight"
             aria-label="Highlight"
             aria-expanded={openMenu === 'highlight'}
+            disabled={disabled}
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => toggleMenu('highlight')}
           >
@@ -362,6 +382,7 @@ function NoteEditor({
                 <button
                   type="button"
                   key={item.value}
+                  disabled={disabled}
                   onMouseDown={(event) => event.preventDefault()}
                   onClick={() => {
                     if (item.value === 'none') {
@@ -386,6 +407,7 @@ function NoteEditor({
           type="button"
           title="Bullet List"
           aria-label="Bullet List"
+          disabled={disabled}
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => runFormat('insertUnorderedList')}
         >
@@ -396,6 +418,7 @@ function NoteEditor({
           type="button"
           title="Numbered List"
           aria-label="Numbered List"
+          disabled={disabled}
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => runFormat('insertOrderedList')}
         >
@@ -406,6 +429,7 @@ function NoteEditor({
           type="button"
           title="Checklist"
           aria-label="Checklist"
+          disabled={disabled}
           onMouseDown={(event) => event.preventDefault()}
           onClick={addChecklist}
         >
@@ -418,6 +442,7 @@ function NoteEditor({
           type="button"
           title="Undo"
           aria-label="Undo"
+          disabled={disabled}
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => runFormat('undo')}
         >
@@ -428,6 +453,7 @@ function NoteEditor({
           type="button"
           title="Redo"
           aria-label="Redo"
+          disabled={disabled}
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => runFormat('redo')}
         >
@@ -438,7 +464,7 @@ function NoteEditor({
       <div
         ref={editorRef}
         className="note-writing-area"
-        contentEditable
+        contentEditable={!disabled}
         suppressContentEditableWarning
         data-placeholder="Start writing your note..."
         onMouseUp={saveSelection}

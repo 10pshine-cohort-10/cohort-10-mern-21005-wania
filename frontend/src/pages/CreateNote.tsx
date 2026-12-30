@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import type { KeyboardEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { X, Plus, Pin, Tags } from 'lucide-react'
@@ -79,6 +80,10 @@ function CreateNote() {
 
   const editorRef = useRef<HTMLDivElement>(null)
   const isSaving = useRef(false)
+  const navigationTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const addTagButtonRef = useRef<HTMLButtonElement>(null)
+  const tagPopupRef = useRef<HTMLDivElement>(null)
+  const wasTagPopupOpen = useRef(false)
 
   const existingNote = location.state?.note as Note | undefined
 
@@ -104,6 +109,26 @@ function CreateNote() {
     'error' | 'success'
   >('error')
   const [isSavingNote, setIsSavingNote] = useState(false)
+
+  useEffect(() => {
+    return () => {
+      if (navigationTimer.current !== null) {
+        window.clearTimeout(navigationTimer.current)
+      }
+    }
+  }, [])
+
+  useEffect(() => {
+    if (isTagPopupOpen) {
+      wasTagPopupOpen.current = true
+      return
+    }
+
+    if (wasTagPopupOpen.current) {
+      addTagButtonRef.current?.focus()
+      wasTagPopupOpen.current = false
+    }
+  }, [isTagPopupOpen])
 
   useEffect(() => {
     if (editorRef.current) {
@@ -139,6 +164,39 @@ function CreateNote() {
   const addTag = () => {
     setNewTagName('')
     setIsTagPopupOpen(true)
+  }
+
+  const handleTagPopupKeyDown = (
+    event: KeyboardEvent<HTMLDivElement>
+  ) => {
+    if (event.key === 'Escape') {
+      event.preventDefault()
+      setIsTagPopupOpen(false)
+      return
+    }
+
+    if (event.key !== 'Tab') return
+
+    const focusableElements =
+      tagPopupRef.current?.querySelectorAll<HTMLElement>(
+        'input:not([disabled]), button:not([disabled])'
+      )
+
+    if (!focusableElements?.length) return
+
+    const firstElement = focusableElements[0]
+    const lastElement = focusableElements[focusableElements.length - 1]
+
+    if (event.shiftKey && document.activeElement === firstElement) {
+      event.preventDefault()
+      lastElement.focus()
+    } else if (
+      !event.shiftKey &&
+      document.activeElement === lastElement
+    ) {
+      event.preventDefault()
+      firstElement.focus()
+    }
   }
 
   const saveNewTag = () => {
@@ -251,7 +309,7 @@ function CreateNote() {
           : 'Note saved successfully!'
       )
 
-      window.setTimeout(() => {
+      navigationTimer.current = window.setTimeout(() => {
         navigate('/dashboard')
       }, 500)
     } catch (error) {
@@ -291,6 +349,7 @@ function CreateNote() {
               type="button"
               aria-label="Close"
               onClick={() => navigate('/dashboard')}
+              disabled={isSavingNote}
             >
               <X size={22} />
             </button>
@@ -301,6 +360,7 @@ function CreateNote() {
             type="text"
             placeholder="Enter note title..."
             value={title}
+            disabled={isSavingNote}
             onChange={(event) => {
               setTitle(event.target.value)
               setTitleError('')
@@ -318,6 +378,7 @@ function CreateNote() {
               <select
                 aria-label="Choose tag"
                 value={tag}
+                disabled={isSavingNote}
                 onChange={(event) => setTag(event.target.value)}
               >
                 <option value="">No Tag</option>
@@ -330,9 +391,11 @@ function CreateNote() {
               </select>
 
               <button
+                ref={addTagButtonRef}
                 className="add-tag-button"
                 type="button"
                 onClick={addTag}
+                disabled={isSavingNote}
               >
                 <Plus size={15} />
                 Add tag
@@ -344,6 +407,7 @@ function CreateNote() {
               type="button"
               aria-pressed={pinned}
               onClick={() => setPinned((current) => !current)}
+              disabled={isSavingNote}
             >
               <Pin size={17} fill={pinned ? 'currentColor' : 'none'} />
               {pinned ? 'Pinned' : 'Pin'}
@@ -358,6 +422,7 @@ function CreateNote() {
                 <select
                   id="paper-theme"
                   value={paperStyle}
+                  disabled={isSavingNote}
                   onChange={(event) => setPaperStyle(event.target.value)}
                 >
                   {paperStyles.map((style) => (
@@ -383,6 +448,7 @@ function CreateNote() {
                     aria-label={`${colour.name} background`}
                     aria-pressed={paperColour === colour.value}
                     onClick={() => setPaperColour(colour.value)}
+                    disabled={isSavingNote}
                   />
                 ))}
               </div>
@@ -393,6 +459,7 @@ function CreateNote() {
             editorRef={editorRef}
             paperColour={paperColour}
             paperStyle={paperStyle}
+            disabled={isSavingNote}
           />
 
           <footer className="create-note-footer">
@@ -421,10 +488,12 @@ function CreateNote() {
         createPortal(
           <div className="tag-popup-overlay">
             <div
+              ref={tagPopupRef}
               className="tag-popup"
               role="dialog"
               aria-modal="true"
               aria-labelledby="tag-popup-title"
+              onKeyDown={handleTagPopupKeyDown}
             >
               <div className="tag-popup-heading">
                 <Tags size={20} />

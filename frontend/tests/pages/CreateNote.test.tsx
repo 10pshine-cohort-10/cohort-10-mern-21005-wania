@@ -121,8 +121,9 @@ describe('CreateNote Page', () => {
   })
 
   test('should create a note with the entered details', async () => {
-    ;(createNote as jest.Mock).mockResolvedValue({
+    jest.mocked(createNote).mockResolvedValue({
       noteId: 2,
+      message: 'Note created successfully',
     })
 
     renderCreateNote()
@@ -176,7 +177,9 @@ describe('CreateNote Page', () => {
   })
 
   test('should update an existing note', async () => {
-    ;(updateNote as jest.Mock).mockResolvedValue({})
+    jest.mocked(updateNote).mockResolvedValue({
+      message: 'Note updated successfully',
+    })
 
     renderCreateNote(existingNote)
 
@@ -205,7 +208,7 @@ describe('CreateNote Page', () => {
   })
 
   test('should display an error when saving fails', async () => {
-    ;(createNote as jest.Mock).mockRejectedValue(
+    jest.mocked(createNote).mockRejectedValue(
       new Error('Unable to save note'),
     )
 
