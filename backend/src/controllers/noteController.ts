@@ -1,5 +1,6 @@
 import { Request, Response } from 'express'
 import * as noteService from '../services/noteService'
+import logger from '../config/logger'
 
 type NoteParams = {
   id: string
@@ -64,10 +65,14 @@ const handleError = (res: Response, error: unknown) => {
   const errorCode = (error as { code?: string })?.code
 
   if (errorCode === 'POOL_ENQUEUELIMIT') {
+    logger.error(error, 'Notes service connection limit reached')
+
     return res.status(503).json({
       message: 'Notes service is busy. Please try again shortly.',
     })
   }
+
+  logger.error(error, 'Note operation failed')
 
   return res.status(500).json({
     message: 'Something went wrong. Please try again.',
@@ -94,6 +99,8 @@ export const createNote = async (
       color: color.trim(),
       paperStyle: paperStyle.trim(),
     })
+
+    logger.info({ userId: req.userId, noteId }, 'Note created successfully')
 
     return res.status(201).json({
       message: 'Note created successfully.',
@@ -197,6 +204,8 @@ export const updateNote = async (
       return res.status(409).json({ message: VERSION_ERROR })
     }
 
+    logger.info({ userId: req.userId, noteId }, 'Note updated successfully')
+
     return res.status(200).json({
       message: 'Note updated successfully.',
     })
@@ -246,6 +255,11 @@ export const toggleFavourite = async (
 
       return res.status(409).json({ message: VERSION_ERROR })
     }
+
+    logger.info(
+      { userId: req.userId, noteId },
+      favourite ? 'Note added to favourites' : 'Note removed from favourites',
+    )
 
     return res.status(200).json({
       message: 'Favourite updated successfully.',
@@ -297,6 +311,11 @@ export const togglePin = async (
       return res.status(409).json({ message: VERSION_ERROR })
     }
 
+    logger.info(
+      { userId: req.userId, noteId },
+      pinned ? 'Note pinned successfully' : 'Note unpinned successfully',
+    )
+
     return res.status(200).json({
       message: 'Pin updated successfully.',
     })
@@ -342,6 +361,8 @@ export const deleteNote = async (
       return res.status(409).json({ message: VERSION_ERROR })
     }
 
+    logger.info({ userId: req.userId, noteId }, 'Note moved to trash')
+
     return res.status(200).json({
       message: 'Note moved to trash successfully.',
       trashToken: result.trashToken,
@@ -384,6 +405,8 @@ export const restoreNote = async (
       })
     }
 
+    logger.info({ userId: req.userId, noteId }, 'Note restored successfully')
+
     return res.status(200).json({
       message: 'Note restored successfully.',
     })
@@ -424,6 +447,11 @@ export const permanentlyDeleteNote = async (
         message: 'Note not found in trash.',
       })
     }
+
+    logger.info(
+      { userId: req.userId, noteId },
+      'Note permanently deleted',
+    )
 
     return res.status(200).json({
       message: 'Note permanently deleted.',
