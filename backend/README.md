@@ -14,6 +14,7 @@ Paperly is a notes application backend built with Node.js, Express.js, TypeScrip
 - bcryptjs
 - mysql2
 - dotenv
+- Pino
 
 ## Database Setup
 
@@ -93,6 +94,7 @@ DB_NAME=notes_app
 DB_PUBLIC_KEY_PATH=certs/public_key.pem
 
 JWT_SECRET=your_secret_key
+LOG_LEVEL=info
 ```
 
 Use your own MySQL password and a strong, randomly generated JWT secret.
@@ -122,6 +124,17 @@ The backend runs at:
 `http://localhost:5000`
 
 The server checks the MySQL connection before starting.
+
+## Logging and Error Handling
+
+The backend uses Pino for logging.
+
+- HTTP requests and responses are logged using `pino-http`.
+- User activities such as signup, login, and note operations are logged.
+- Unexpected server errors are logged using the global error handler.
+- Authorization and cookie headers are redacted to protect sensitive information.
+
+The `LOG_LEVEL` environment variable controls the logging level. Its default value is `info`.
 
 ## Build and Start
 
