@@ -44,9 +44,18 @@ beforeEach(() => {
         if (selection && selection.rangeCount > 0) {
           const range = selection.getRangeAt(0)
           const fragment = range.createContextualFragment(value)
+          const lastNode = fragment.lastChild
 
           range.deleteContents()
           range.insertNode(fragment)
+
+          if (lastNode) {
+            range.setStartAfter(lastNode)
+            range.collapse(true)
+
+            selection.removeAllRanges()
+            selection.addRange(range)
+          }
         }
       }
 
@@ -199,6 +208,29 @@ describe('NoteEditor Component', () => {
     })
   })
 
+  test('should apply font family and font size to the same selection', () => {
+    renderEditor()
+    const editor = selectEditorText()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Font' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Arial' }))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Font Size' }))
+    fireEvent.click(screen.getByRole('button', { name: '18' }))
+
+    const spans = editor.querySelectorAll('span')
+
+    expect(
+      Array.from(spans).some((span) => span.style.fontFamily === 'Arial')
+    ).toBe(true)
+
+    expect(
+      Array.from(spans).some((span) => span.style.fontSize === '18px')
+    ).toBe(true)
+
+    expect(editor.textContent).toContain('Test note')
+  })
+
   test('should apply font colour', () => {
     renderEditor()
     const editor = selectEditorText()
@@ -210,6 +242,30 @@ describe('NoteEditor Component', () => {
     expect(editor.querySelector('span')).toHaveStyle({
       color: '#ff0000',
     })
+  })
+
+  test('should apply two successive font colour changes to the same selection', () => {
+    renderEditor()
+    const editor = selectEditorText()
+    const colorInput = screen.getByLabelText('Font Color')
+
+    fireEvent.change(colorInput, {
+      target: { value: '#ff0000' },
+    })
+
+    fireEvent.change(colorInput, {
+      target: { value: '#0000ff' },
+    })
+
+    const spans = editor.querySelectorAll('span')
+
+    expect(
+      Array.from(spans).some(
+        (span) => span.style.color === 'rgb(0, 0, 255)'
+      )
+    ).toBe(true)
+
+    expect(editor.textContent).toContain('Test note')
   })
 
   test('should open the highlight menu', () => {

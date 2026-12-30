@@ -84,6 +84,7 @@ function CreateNote() {
 
   const editorRef = useRef<HTMLDivElement>(null)
   const isSaving = useRef(false)
+  const isMounted = useRef(true)
   const navigationTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const addTagButtonRef = useRef<HTMLButtonElement>(null)
   const tagPopupRef = useRef<HTMLDivElement>(null)
@@ -95,6 +96,8 @@ function CreateNote() {
   const [tag, setTag] = useState(existingNote?.tag ?? 'Personal')
   const [customTags, setCustomTags] = useState<string[]>([])
   const [customTagsKey, setCustomTagsKey] = useState('')
+  const [customTagsError, setCustomTagsError] = useState('')
+  const [retryCount, setRetryCount] = useState(0)
   const [paperStyle, setPaperStyle] = useState(
     existingNote?.paperStyle || 'Plain'
   )
@@ -114,7 +117,11 @@ function CreateNote() {
   const [isSavingNote, setIsSavingNote] = useState(false)
 
   useEffect(() => {
+    isMounted.current = true
+
     return () => {
+      isMounted.current = false
+
       if (navigationTimer.current !== null) {
         window.clearTimeout(navigationTimer.current)
       }
@@ -146,6 +153,8 @@ function CreateNote() {
     let isActive = true
 
     const loadCustomTags = async () => {
+      setCustomTagsError('')
+
       try {
         const user = await getCurrentUser()
 
@@ -166,7 +175,14 @@ function CreateNote() {
         if (!isActive) return
 
         setCustomTagsKey('')
-        setCustomTags([])
+        setCustomTags(
+          getUniqueCustomTags(
+            existingNote?.tag ? [existingNote.tag] : []
+          )
+        )
+        setCustomTagsError(
+          'Unable to load your custom tags. Please try again.'
+        )
       }
     }
 
@@ -175,7 +191,7 @@ function CreateNote() {
     return () => {
       isActive = false
     }
-  }, [existingNote?.tag])
+  }, [existingNote?.tag, retryCount])
 
   useEffect(() => {
     if (!customTagsKey) return
@@ -337,6 +353,8 @@ function CreateNote() {
         }
       }
 
+      if (!isMounted.current) return
+
       setNotificationType(pinUpdateFailed ? 'error' : 'success')
       setNotification(
         pinUpdateFailed
@@ -345,9 +363,13 @@ function CreateNote() {
       )
 
       navigationTimer.current = window.setTimeout(() => {
-        navigate('/dashboard')
+        if (isMounted.current) {
+          navigate('/dashboard')
+        }
       }, 500)
     } catch (error) {
+      if (!isMounted.current) return
+
       isSaving.current = false
       setIsSavingNote(false)
 
@@ -435,6 +457,19 @@ function CreateNote() {
                 <Plus size={15} />
                 Add tag
               </button>
+
+              {customTagsError && (
+                <div className="custom-tags-error" role="alert">
+                  <p>{customTagsError}</p>
+                  <button
+                    type="button"
+                    onClick={() => setRetryCount((count) => count + 1)}
+                    disabled={isSavingNote}
+                  >
+                    Retry
+                  </button>
+                </div>
+              )}
             </div>
 
             <button

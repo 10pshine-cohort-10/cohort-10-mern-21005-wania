@@ -117,6 +117,18 @@ function NoteEditor({
 
     container.appendChild(selectedContent)
 
+    const checkboxes = container.querySelectorAll<HTMLInputElement>(
+      'input[type="checkbox"]'
+    )
+
+    checkboxes.forEach((checkbox) => {
+      if (checkbox.checked) {
+        checkbox.setAttribute('checked', '')
+      } else {
+        checkbox.removeAttribute('checked')
+      }
+    })
+
     const styleProperties = Object.keys(styles)
 
     container.querySelectorAll('*').forEach((element) => {
@@ -138,7 +150,31 @@ function NoteEditor({
       span.appendChild(container.firstChild)
     }
 
-    document.execCommand('insertHTML', false, span.outerHTML)
+    document.execCommand(
+      'insertHTML',
+      false,
+      `<span data-note-editor-start="true">&#8203;</span>${span.outerHTML}<span data-note-editor-end="true">&#8203;</span>`
+    )
+
+    const startMarker = editor.querySelector(
+      '[data-note-editor-start="true"]'
+    )
+    const endMarker = editor.querySelector(
+      '[data-note-editor-end="true"]'
+    )
+
+    if (startMarker && endMarker) {
+      const newRange = document.createRange()
+
+      newRange.setStartAfter(startMarker)
+      newRange.setEndBefore(endMarker)
+
+      startMarker.remove()
+      endMarker.remove()
+
+      selection.removeAllRanges()
+      selection.addRange(newRange)
+    }
 
     saveSelection()
   }
