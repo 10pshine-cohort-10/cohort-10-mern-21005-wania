@@ -1,16 +1,17 @@
+
 import { useRef, useState, type FormEvent } from 'react'
 import { Eye, EyeOff } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { signupUser } from '../services/authService'
 
 function Signup() {
+  const navigate = useNavigate()
   const [showPassword, setShowPassword] = useState(false)
   const [showConfirmPassword, setShowConfirmPassword] = useState(false)
   const [error, setError] = useState('')
   const [isPending, setIsPending] = useState(false)
 
   const isSubmitting = useRef(false)
-  const navigate = useNavigate()
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -25,6 +26,11 @@ function Signup() {
     const email = String(formData.get('email') || '')
     const password = String(formData.get('password') || '')
     const confirmPassword = String(formData.get('confirmPassword') || '')
+
+    if (password.length < 8) {
+      setError('Password must be at least 8 characters long')
+      return
+    }
 
     if (password !== confirmPassword) {
       setError('Passwords do not match')
@@ -77,7 +83,7 @@ function Signup() {
             type={showPassword ? 'text' : 'password'}
             id="password"
             name="password"
-            placeholder="Password"
+            placeholder="Password (At least 8 characters)"
             aria-label="Password"
             autoComplete="new-password"
             required

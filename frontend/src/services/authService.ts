@@ -1,3 +1,4 @@
+
 type SignupData = {
   name: string
   email: string
@@ -9,87 +10,105 @@ type LoginData = {
   password: string
 }
 
-type User = {
+export type User = {
   id: number
   name: string
   email: string
 }
 
-type SignupResponse = {
+type AuthResponse = {
   message?: string
+  token?: string
   user?: User
-}
-
-type LoginResponse = {
-  token: string
-  user: User
 }
 
 type ApiErrorResponse = {
   message?: string
 }
 
+const getAuthHeaders = (): Record<string, string> => {
+  const token = sessionStorage.getItem('token')
+
+  if (!token) {
+    return {}
+  }
+
+  return {
+    Authorization: `Bearer ${token}`,
+  }
+}
+
+const handleResponse = async (response: Response) => {
+  const data: AuthResponse & ApiErrorResponse =
+    await response.json().catch(() => ({}))
+
+  if (!response.ok) {
+    throw new Error(data.message || 'Something went wrong')
+  }
+
+  return data
+}
+
 export const signupUser = async (
   userData: SignupData,
-): Promise<SignupResponse> => {
-  try {
-    const response = await fetch('/api/auth/signup', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(userData),
-    })
+): Promise<AuthResponse> => {
+  const response = await fetch('/api/auth/signup', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(userData),
+  })
 
-    const data: SignupResponse & ApiErrorResponse =
-      await response.json().catch(() => ({}))
-
-    if (!response.ok) {
-      throw new Error(data.message || 'Signup failed')
-    }
-
-    return data
-  } catch (error) {
-    throw new Error(
-      error instanceof Error ? error.message : 'Signup failed',
-    )
-  }
+  return handleResponse(response)
 }
 
 export const loginUser = async (
   userData: LoginData,
-): Promise<LoginResponse> => {
-  try {
-    const response = await fetch('/api/auth/login', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(userData),
-    })
+): Promise<AuthResponse> => {
+  const response = await fetch('/api/auth/login', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(userData),
+  })
 
-    const data: Partial<LoginResponse> & ApiErrorResponse =
-      await response.json().catch(() => ({}))
+  const data = await handleResponse(response)
 
-    if (!response.ok) {
-      throw new Error(data.message || 'Login failed')
-    }
-
-    const isValidResponse =
-      typeof data.token === 'string' &&
-      data.token.length > 0 &&
-      typeof data.user?.id === 'number' &&
-      typeof data.user?.name === 'string' &&
-      typeof data.user?.email === 'string'
-
-    if (!isValidResponse) {
-      throw new Error('Invalid login response from server')
-    }
-
-    return data as LoginResponse
-  } catch (error) {
-    throw new Error(
-      error instanceof Error ? error.message : 'Login failed',
-    )
+  if (
+    typeof data.token !== 'string' ||
+    !data.token ||
+    typeof data.user?.id !== 'number' ||
+    typeof data.user?.name !== 'string' ||
+    typeof data.user?.email !== 'string'
+  ) {
+    throw new Error('Invalid login response from server')
   }
+
+  sessionStorage.setItem('token', data.token)
+
+  return data
+}
+
+export const getCurrentUser = async (): Promise<User> => {
+  const response = await fetch('/api/auth/me', {
+    headers: getAuthHeaders(),
+  })
+
+  if (response.status === 401) {
+    sessionStorage.removeItem('token')
+  }
+
+  const data = await handleResponse(response)
+
+  if (!data.user) {
+    throw new Error('Unable to fetch user details')
+  }
+
+  return data.user
+}
+
+export const logoutUser = async (): Promise<void> => {
+  sessionStorage.removeItem('token')
 }
