@@ -144,6 +144,52 @@ describe('Note Service', () => {
     }
   })
 
+  it('should find an existing note when update affects zero rows', async () => {
+    try {
+      executeStub.onCall(0).resolves([{ affectedRows: 0 }, []] as any)
+      executeStub.onCall(1).resolves([[{ id: 25 }], []] as any)
+
+      const result = await updateNote(7, 25, note, 4)
+
+      expect(result.affectedRows).to.equal(0)
+      expect(result.noteFound).to.equal(true)
+      expect(executeStub.calledTwice).to.equal(true)
+
+      const [query, values] = executeStub.secondCall.args
+
+      expect(query).to.include('SELECT id FROM notes')
+      expect(query).to.include(
+        'WHERE id = ? AND user_id = ? AND deleted = FALSE',
+      )
+      expect(values).to.deep.equal([25, 7])
+    } catch (error) {
+      throw error
+    }
+  })
+
+  it('should not find a note when update affects zero rows', async () => {
+    try {
+      executeStub.onCall(0).resolves([{ affectedRows: 0 }, []] as any)
+      executeStub.onCall(1).resolves([[], []] as any)
+
+      const result = await updateNote(7, 25, note, 4)
+
+      expect(result.affectedRows).to.equal(0)
+      expect(result.noteFound).to.equal(false)
+      expect(executeStub.calledTwice).to.equal(true)
+
+      const [query, values] = executeStub.secondCall.args
+
+      expect(query).to.include('SELECT id FROM notes')
+      expect(query).to.include(
+        'WHERE id = ? AND user_id = ? AND deleted = FALSE',
+      )
+      expect(values).to.deep.equal([25, 7])
+    } catch (error) {
+      throw error
+    }
+  })
+
   it('should mark a note as favourite', async () => {
     try {
       executeStub.resolves([{ affectedRows: 1 }, []] as any)
@@ -164,6 +210,52 @@ describe('Note Service', () => {
     }
   })
 
+  it('should find an existing note when favourite update affects zero rows', async () => {
+    try {
+      executeStub.onCall(0).resolves([{ affectedRows: 0 }, []] as any)
+      executeStub.onCall(1).resolves([[{ id: 32 }], []] as any)
+
+      const result = await toggleFavourite(8, 32, true, 5)
+
+      expect(result.affectedRows).to.equal(0)
+      expect(result.noteFound).to.equal(true)
+      expect(executeStub.calledTwice).to.equal(true)
+
+      const [query, values] = executeStub.secondCall.args
+
+      expect(query).to.include('SELECT id FROM notes')
+      expect(query).to.include(
+        'WHERE id = ? AND user_id = ? AND deleted = FALSE',
+      )
+      expect(values).to.deep.equal([32, 8])
+    } catch (error) {
+      throw error
+    }
+  })
+
+  it('should not find a note when favourite update affects zero rows', async () => {
+    try {
+      executeStub.onCall(0).resolves([{ affectedRows: 0 }, []] as any)
+      executeStub.onCall(1).resolves([[], []] as any)
+
+      const result = await toggleFavourite(8, 32, true, 5)
+
+      expect(result.affectedRows).to.equal(0)
+      expect(result.noteFound).to.equal(false)
+      expect(executeStub.calledTwice).to.equal(true)
+
+      const [query, values] = executeStub.secondCall.args
+
+      expect(query).to.include('SELECT id FROM notes')
+      expect(query).to.include(
+        'WHERE id = ? AND user_id = ? AND deleted = FALSE',
+      )
+      expect(values).to.deep.equal([32, 8])
+    } catch (error) {
+      throw error
+    }
+  })
+
   it('should pin a note', async () => {
     try {
       executeStub.resolves([{ affectedRows: 1 }, []] as any)
@@ -179,6 +271,52 @@ describe('Note Service', () => {
       expect(query).to.include('WHERE id = ? AND user_id = ?')
       expect(query).to.include('AND deleted = FALSE AND version = ?')
       expect(values).to.deep.equal([true, 36, 12, 6])
+    } catch (error) {
+      throw error
+    }
+  })
+
+  it('should find an existing note when pin update affects zero rows', async () => {
+    try {
+      executeStub.onCall(0).resolves([{ affectedRows: 0 }, []] as any)
+      executeStub.onCall(1).resolves([[{ id: 36 }], []] as any)
+
+      const result = await togglePin(12, 36, true, 6)
+
+      expect(result.affectedRows).to.equal(0)
+      expect(result.noteFound).to.equal(true)
+      expect(executeStub.calledTwice).to.equal(true)
+
+      const [query, values] = executeStub.secondCall.args
+
+      expect(query).to.include('SELECT id FROM notes')
+      expect(query).to.include(
+        'WHERE id = ? AND user_id = ? AND deleted = FALSE',
+      )
+      expect(values).to.deep.equal([36, 12])
+    } catch (error) {
+      throw error
+    }
+  })
+
+  it('should not find a note when pin update affects zero rows', async () => {
+    try {
+      executeStub.onCall(0).resolves([{ affectedRows: 0 }, []] as any)
+      executeStub.onCall(1).resolves([[], []] as any)
+
+      const result = await togglePin(12, 36, true, 6)
+
+      expect(result.affectedRows).to.equal(0)
+      expect(result.noteFound).to.equal(false)
+      expect(executeStub.calledTwice).to.equal(true)
+
+      const [query, values] = executeStub.secondCall.args
+
+      expect(query).to.include('SELECT id FROM notes')
+      expect(query).to.include(
+        'WHERE id = ? AND user_id = ? AND deleted = FALSE',
+      )
+      expect(values).to.deep.equal([36, 12])
     } catch (error) {
       throw error
     }
@@ -206,6 +344,54 @@ describe('Note Service', () => {
         4,
       ])
       expect(result.trashToken).to.equal(values[0])
+    } catch (error) {
+      throw error
+    }
+  })
+
+  it('should find an existing note when trash update affects zero rows', async () => {
+    try {
+      executeStub.onCall(0).resolves([{ affectedRows: 0 }, []] as any)
+      executeStub.onCall(1).resolves([[{ id: 25 }], []] as any)
+
+      const result = await deleteNote(7, 25, 4)
+
+      expect(result.affectedRows).to.equal(0)
+      expect(result.noteFound).to.equal(true)
+      expect(result.trashToken).to.equal(null)
+      expect(executeStub.calledTwice).to.equal(true)
+
+      const [query, values] = executeStub.secondCall.args
+
+      expect(query).to.include('SELECT id FROM notes')
+      expect(query).to.include(
+        'WHERE id = ? AND user_id = ? AND deleted = FALSE',
+      )
+      expect(values).to.deep.equal([25, 7])
+    } catch (error) {
+      throw error
+    }
+  })
+
+  it('should not find a note when trash update affects zero rows', async () => {
+    try {
+      executeStub.onCall(0).resolves([{ affectedRows: 0 }, []] as any)
+      executeStub.onCall(1).resolves([[], []] as any)
+
+      const result = await deleteNote(7, 25, 4)
+
+      expect(result.affectedRows).to.equal(0)
+      expect(result.noteFound).to.equal(false)
+      expect(result.trashToken).to.equal(null)
+      expect(executeStub.calledTwice).to.equal(true)
+
+      const [query, values] = executeStub.secondCall.args
+
+      expect(query).to.include('SELECT id FROM notes')
+      expect(query).to.include(
+        'WHERE id = ? AND user_id = ? AND deleted = FALSE',
+      )
+      expect(values).to.deep.equal([25, 7])
     } catch (error) {
       throw error
     }
