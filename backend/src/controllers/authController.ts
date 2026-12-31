@@ -5,6 +5,7 @@ import {
   loginUser,
   getUserById,
 } from '../services/authService'
+import logger from '../config/logger'
 
 type SignupRequest = {
   name?: string
@@ -58,6 +59,8 @@ export const signup = async (
       password,
     })
 
+    logger.info('User signed up successfully')
+
     return res.status(201).json({
       message: 'Account created successfully.',
       user,
@@ -78,7 +81,7 @@ export const signup = async (
       })
     }
 
-    console.error('Signup error:', error)
+    logger.error(error, 'Signup error')
 
     return res.status(500).json({
       message: 'Something went wrong. Please try again.',
@@ -115,6 +118,8 @@ export const login = async (
       password,
     })
 
+    logger.info('User logged in successfully')
+
     return res.status(200).json({
       message: 'Login successful.',
       ...result,
@@ -140,7 +145,7 @@ export const login = async (
       })
     }
 
-    console.error('Login error:', error)
+    logger.error(error, 'Login error')
 
     return res.status(500).json({
       message: 'Something went wrong. Please try again.',
@@ -169,7 +174,7 @@ export const getCurrentUser = async (
       })
     }
 
-    console.error('Get current user error:', error)
+    logger.error(error, 'Get current user error')
 
     return res.status(500).json({
       message: 'Something went wrong. Please try again.',
