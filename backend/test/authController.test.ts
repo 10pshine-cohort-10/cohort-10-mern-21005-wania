@@ -2,6 +2,7 @@ import { describe, it, beforeEach, afterEach } from 'mocha'
 import { expect } from 'chai'
 import sinon from 'sinon'
 import proxyquire from 'proxyquire'
+import type { Request, Response } from 'express'
 
 describe('Authentication Controller', () => {
   let signupUserStub: sinon.SinonStub
@@ -9,19 +10,20 @@ describe('Authentication Controller', () => {
   let getUserByIdStub: sinon.SinonStub
   let infoStub: sinon.SinonStub
   let errorStub: sinon.SinonStub
-  let signup: any
-  let login: any
-  let getCurrentUser: any
-  let AuthError: any
+  let signup: (req: Request, res: Response) => Promise<void>
+  let login: (req: Request, res: Response) => Promise<void>
+  let getCurrentUser: (req: Request, res: Response) => Promise<void>
+  let AuthError: new (message: string) => Error
 
   const createResponse = () => {
-    const res: any = {
+    const res = {
       statusCode: 200,
+      response: {} as Record<string, unknown>,
       status(code: number) {
         this.statusCode = code
         return this
       },
-      json(data: any) {
+      json(data: Record<string, unknown>) {
         this.response = data
         return this
       },
@@ -74,17 +76,17 @@ describe('Authentication Controller', () => {
 
         signupUserStub.resolves(user)
 
-        const req: any = {
+        const req = {
           body: {
             name: ' Test User ',
             email: ' TEST@EXAMPLE.COM ',
             password: 'password123',
           },
-        }
+        } as Request
 
         const res = createResponse()
 
-        await signup(req, res)
+        await signup(req, res as unknown as Response)
 
         expect(res.statusCode).to.equal(201)
         expect(res.response.user).to.deep.equal(user)
@@ -103,17 +105,17 @@ describe('Authentication Controller', () => {
 
     it('should reject missing signup fields', async () => {
       try {
-        const req: any = {
+        const req = {
           body: {
             name: 'Test User',
             email: '',
             password: 'password123',
           },
-        }
+        } as Request
 
         const res = createResponse()
 
-        await signup(req, res)
+        await signup(req, res as unknown as Response)
 
         expect(res.statusCode).to.equal(400)
         expect(res.response.message).to.equal(
@@ -127,13 +129,13 @@ describe('Authentication Controller', () => {
 
     it('should reject an invalid request body', async () => {
       try {
-        const req: any = {
+        const req = {
           body: [],
-        }
+        } as unknown as Request
 
         const res = createResponse()
 
-        await signup(req, res)
+        await signup(req, res as unknown as Response)
 
         expect(res.statusCode).to.equal(400)
         expect(res.response.message).to.equal('Invalid request body')
@@ -148,17 +150,17 @@ describe('Authentication Controller', () => {
           new AuthError('Email is already registered'),
         )
 
-        const req: any = {
+        const req = {
           body: {
             name: 'Test User',
             email: 'test@example.com',
             password: 'password123',
           },
-        }
+        } as Request
 
         const res = createResponse()
 
-        await signup(req, res)
+        await signup(req, res as unknown as Response)
 
         expect(res.statusCode).to.equal(400)
         expect(res.response.message).to.equal(
@@ -184,16 +186,16 @@ describe('Authentication Controller', () => {
 
         loginUserStub.resolves(result)
 
-        const req: any = {
+        const req = {
           body: {
             email: ' TEST@EXAMPLE.COM ',
             password: 'password123',
           },
-        }
+        } as Request
 
         const res = createResponse()
 
-        await login(req, res)
+        await login(req, res as unknown as Response)
 
         expect(res.statusCode).to.equal(200)
         expect(res.response.message).to.equal('Login successful.')
@@ -210,16 +212,16 @@ describe('Authentication Controller', () => {
 
     it('should reject missing login fields', async () => {
       try {
-        const req: any = {
+        const req = {
           body: {
             email: '',
             password: 'password123',
           },
-        }
+        } as Request
 
         const res = createResponse()
 
-        await login(req, res)
+        await login(req, res as unknown as Response)
 
         expect(res.statusCode).to.equal(400)
         expect(res.response.message).to.equal(
@@ -237,16 +239,16 @@ describe('Authentication Controller', () => {
           new AuthError('Invalid email or password'),
         )
 
-        const req: any = {
+        const req = {
           body: {
             email: 'test@example.com',
             password: 'wrongpassword',
           },
-        }
+        } as Request
 
         const res = createResponse()
 
-        await login(req, res)
+        await login(req, res as unknown as Response)
 
         expect(res.statusCode).to.equal(401)
         expect(res.response.message).to.equal(
@@ -269,13 +271,13 @@ describe('Authentication Controller', () => {
 
         getUserByIdStub.resolves(user)
 
-        const req: any = {
+        const req = {
           userId: 1,
-        }
+        } as unknown as Request
 
         const res = createResponse()
 
-        await getCurrentUser(req, res)
+        await getCurrentUser(req, res as unknown as Response)
 
         expect(res.statusCode).to.equal(200)
         expect(res.response.user).to.deep.equal(user)
@@ -291,13 +293,13 @@ describe('Authentication Controller', () => {
           new AuthError('User not found'),
         )
 
-        const req: any = {
+        const req = {
           userId: 99,
-        }
+        } as unknown as Request
 
         const res = createResponse()
 
-        await getCurrentUser(req, res)
+        await getCurrentUser(req, res as unknown as Response)
 
         expect(res.statusCode).to.equal(404)
         expect(res.response.message).to.equal('User not found.')

@@ -42,11 +42,12 @@ describe('Note Controller', () => {
     body: any = {},
     params: any = { id: '1' },
     query: any = {},
+    userId: number = 1,
   ) => ({
     body,
     params,
     query,
-    userId: 1,
+    userId,
   })
 
   const note = {
@@ -105,7 +106,7 @@ describe('Note Controller', () => {
       try {
         createNoteStub.resolves(10)
 
-        const req = createRequest(note)
+        const req = createRequest(note, {}, {}, 7)
         const res = createResponse()
 
         await controller.createNote(req, res)
@@ -113,7 +114,7 @@ describe('Note Controller', () => {
         expect(res.statusCode).to.equal(201)
         expect(res.response.noteId).to.equal(10)
         expect(createNoteStub.firstCall.args).to.deep.equal([
-          1,
+          7,
           {
             title: 'Test Note',
             content: 'This is a test note',
@@ -151,17 +152,17 @@ describe('Note Controller', () => {
   describe('getNotes', () => {
     it('should return active notes', async () => {
       try {
-        const notes = [{ id: 1, title: 'Test Note' }]
+        const notes = [{ id: 25, title: 'Test Note' }]
         getNotesStub.resolves(notes)
 
-        const req = createRequest({}, {}, { page: '1' })
+        const req = createRequest({}, {}, { page: '3' }, 12)
         const res = createResponse()
 
         await controller.getNotes(req, res)
 
         expect(res.statusCode).to.equal(200)
         expect(res.response).to.deep.equal(notes)
-        expect(getNotesStub.calledWith(1, 1)).to.equal(true)
+        expect(getNotesStub.firstCall.args).to.deep.equal([12, 3])
       } catch (error) {
         throw error
       }
@@ -185,17 +186,17 @@ describe('Note Controller', () => {
   describe('getTrashNotes', () => {
     it('should return trashed notes', async () => {
       try {
-        const notes = [{ id: 2, title: 'Trashed Note' }]
+        const notes = [{ id: 36, title: 'Trashed Note' }]
         getTrashNotesStub.resolves(notes)
 
-        const req = createRequest({}, {}, { page: '1' })
+        const req = createRequest({}, {}, { page: '2' }, 14)
         const res = createResponse()
 
         await controller.getTrashNotes(req, res)
 
         expect(res.statusCode).to.equal(200)
         expect(res.response).to.deep.equal(notes)
-        expect(getTrashNotesStub.calledWith(1, 1)).to.equal(true)
+        expect(getTrashNotesStub.firstCall.args).to.deep.equal([14, 2])
       } catch (error) {
         throw error
       }
@@ -226,8 +227,9 @@ describe('Note Controller', () => {
 
         const req = createRequest({
           ...note,
-          version: 1,
-        })
+          version: 4,
+        }, { id: '25' }, {}, 7)
+
         const res = createResponse()
 
         await controller.updateNote(req, res)
@@ -236,9 +238,18 @@ describe('Note Controller', () => {
         expect(res.response.message).to.equal(
           'Note updated successfully.',
         )
-        expect(updateNoteStub.firstCall.args[0]).to.equal(1)
-        expect(updateNoteStub.firstCall.args[1]).to.equal(1)
-        expect(updateNoteStub.firstCall.args[3]).to.equal(1)
+        expect(updateNoteStub.firstCall.args).to.deep.equal([
+          7,
+          25,
+          {
+            title: 'Test Note',
+            content: 'This is a test note',
+            tag: 'Study',
+            color: 'blue',
+            paperStyle: 'Plain',
+          },
+          4,
+        ])
       } catch (error) {
         throw error
       }
@@ -270,13 +281,26 @@ describe('Note Controller', () => {
 
         const req = createRequest({
           ...note,
-          version: 1,
-        })
+          version: 8,
+        }, { id: '29' }, {}, 10)
+
         const res = createResponse()
 
         await controller.updateNote(req, res)
 
         expect(res.statusCode).to.equal(409)
+        expect(updateNoteStub.firstCall.args).to.deep.equal([
+          10,
+          29,
+          {
+            title: 'Test Note',
+            content: 'This is a test note',
+            tag: 'Study',
+            color: 'blue',
+            paperStyle: 'Plain',
+          },
+          8,
+        ])
       } catch (error) {
         throw error
       }
@@ -293,8 +317,9 @@ describe('Note Controller', () => {
 
         const req = createRequest({
           favourite: true,
-          version: 1,
-        })
+          version: 5,
+        }, { id: '32' }, {}, 8)
+
         const res = createResponse()
 
         await controller.toggleFavourite(req, res)
@@ -303,7 +328,9 @@ describe('Note Controller', () => {
         expect(res.response.message).to.equal(
           'Favourite updated successfully.',
         )
-        expect(toggleFavouriteStub.calledWith(1, 1, true, 1)).to.equal(true)
+        expect(toggleFavouriteStub.firstCall.args).to.deep.equal([
+          8, 32, true, 5,
+        ])
       } catch (error) {
         throw error
       }
@@ -336,8 +363,9 @@ describe('Note Controller', () => {
 
         const req = createRequest({
           pinned: true,
-          version: 1,
-        })
+          version: 6,
+        }, { id: '34' }, {}, 9)
+
         const res = createResponse()
 
         await controller.togglePin(req, res)
@@ -346,7 +374,9 @@ describe('Note Controller', () => {
         expect(res.response.message).to.equal(
           'Pin updated successfully.',
         )
-        expect(togglePinStub.calledWith(1, 1, true, 1)).to.equal(true)
+        expect(togglePinStub.firstCall.args).to.deep.equal([
+          9, 34, true, 6,
+        ])
       } catch (error) {
         throw error
       }
@@ -378,14 +408,19 @@ describe('Note Controller', () => {
           trashToken: 'test-token',
         })
 
-        const req = createRequest({ version: 1 })
+        const req = createRequest({
+          version: 7,
+        }, { id: '42' }, {}, 11)
+
         const res = createResponse()
 
         await controller.deleteNote(req, res)
 
         expect(res.statusCode).to.equal(200)
         expect(res.response.trashToken).to.equal('test-token')
-        expect(deleteNoteStub.calledWith(1, 1, 1)).to.equal(true)
+        expect(deleteNoteStub.firstCall.args).to.deep.equal([
+          11, 42, 7,
+        ])
       } catch (error) {
         throw error
       }
@@ -412,14 +447,17 @@ describe('Note Controller', () => {
         restoreNoteStub.resolves(1)
 
         const req = createRequest({
-          trashToken: 'test-token',
-        })
+          trashToken: 'restore-token',
+        }, { id: '44' }, {}, 13)
+
         const res = createResponse()
 
         await controller.restoreNote(req, res)
 
         expect(res.statusCode).to.equal(200)
-        expect(restoreNoteStub.calledWith(1, 1, 'test-token')).to.equal(true)
+        expect(restoreNoteStub.firstCall.args).to.deep.equal([
+          13, 44, 'restore-token',
+        ])
       } catch (error) {
         throw error
       }
@@ -448,18 +486,17 @@ describe('Note Controller', () => {
         permanentlyDeleteNoteStub.resolves(1)
 
         const req = createRequest({
-          trashToken: 'test-token',
-        })
+          trashToken: 'delete-token',
+        }, { id: '46' }, {}, 15)
+
         const res = createResponse()
 
         await controller.permanentlyDeleteNote(req, res)
 
         expect(res.statusCode).to.equal(200)
-        expect(permanentlyDeleteNoteStub.calledWith(
-          1,
-          1,
-          'test-token',
-        )).to.equal(true)
+        expect(permanentlyDeleteNoteStub.firstCall.args).to.deep.equal([
+          15, 46, 'delete-token',
+        ])
       } catch (error) {
         throw error
       }

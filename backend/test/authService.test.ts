@@ -3,6 +3,7 @@ import { expect } from 'chai'
 import sinon from 'sinon'
 import bcrypt from 'bcryptjs'
 import jwt from 'jsonwebtoken'
+import type { ResultSetHeader } from 'mysql2'
 import db from '../src/config/database'
 import JWT_SECRET from '../src/config/jwtConfig'
 import {
@@ -26,11 +27,13 @@ describe('Authentication Service', () => {
   describe('signupUser', () => {
     it('should create a user successfully', async () => {
       try {
-        executeStub.onFirstCall().resolves([[], []] as any)
-        executeStub.onSecondCall().resolves([
-          { insertId: 1 },
-          [],
-        ] as any)
+        executeStub.onFirstCall().resolves([[], []])
+
+        const insertResult = {
+          insertId: 1,
+        } as ResultSetHeader
+
+        executeStub.onSecondCall().resolves([insertResult, []])
 
         const result = await signupUser({
           name: 'Test User',
@@ -68,7 +71,11 @@ describe('Authentication Service', () => {
     })
 
     it('should reject an email that is already registered', async () => {
-      executeStub.resolves([[{ id: 1 }], []] as any)
+      const users = [
+        { id: 1 },
+      ]
+
+      executeStub.resolves([users, []])
 
       try {
         await signupUser({
@@ -92,15 +99,16 @@ describe('Authentication Service', () => {
       try {
         const passwordHash = await bcrypt.hash('password123', 10)
 
-        executeStub.resolves([
-          [{
+        const users = [
+          {
             id: 1,
             name: 'Test User',
             email: 'test@example.com',
             password: passwordHash,
-          }],
-          [],
-        ] as any)
+          },
+        ]
+
+        executeStub.resolves([users, []])
 
         const result = await loginUser({
           email: 'test@example.com',
@@ -124,7 +132,7 @@ describe('Authentication Service', () => {
     })
 
     it('should reject incorrect login credentials', async () => {
-      executeStub.resolves([[], []] as any)
+      executeStub.resolves([[], []])
 
       try {
         await loginUser({
@@ -140,19 +148,50 @@ describe('Authentication Service', () => {
         )
       }
     })
+
+    it('should reject an incorrect password for an existing user', async () => {
+      try {
+        const correctPassword = 'correct-test-password'
+        const passwordHash = await bcrypt.hash(correctPassword, 10)
+
+        const users = [
+          {
+            id: 1,
+            name: 'Test User',
+            email: 'test@example.com',
+            password: passwordHash,
+          },
+        ]
+
+        executeStub.resolves([users, []])
+
+        await loginUser({
+          email: 'test@example.com',
+          password: 'wrong-test-password',
+        })
+
+        expect.fail('Expected login to reject an incorrect password')
+      } catch (error) {
+        expect(error).to.be.instanceOf(AuthError)
+        expect((error as Error).message).to.equal(
+          'Invalid email or password',
+        )
+      }
+    })
   })
 
   describe('getUserById', () => {
     it('should return a user profile', async () => {
       try {
-        executeStub.resolves([
-          [{
+        const users = [
+          {
             id: 1,
             name: 'Test User',
             email: 'test@example.com',
-          }],
-          [],
-        ] as any)
+          },
+        ]
+
+        executeStub.resolves([users, []])
 
         const result = await getUserById(1)
 
@@ -167,7 +206,7 @@ describe('Authentication Service', () => {
     })
 
     it('should reject when the user does not exist', async () => {
-      executeStub.resolves([[], []] as any)
+      executeStub.resolves([[], []])
 
       try {
         await getUserById(99)
