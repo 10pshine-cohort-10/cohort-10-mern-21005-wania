@@ -25,28 +25,32 @@ describe('Authentication Service', () => {
 
   describe('signupUser', () => {
     it('should create a user successfully', async () => {
-      executeStub.onFirstCall().resolves([[], []] as any)
-      executeStub.onSecondCall().resolves([
-        { insertId: 1 },
-        [],
-      ] as any)
+      try {
+        executeStub.onFirstCall().resolves([[], []] as any)
+        executeStub.onSecondCall().resolves([
+          { insertId: 1 },
+          [],
+        ] as any)
 
-      const result = await signupUser({
-        name: 'Test User',
-        email: 'test@example.com',
-        password: 'password123',
-      })
+        const result = await signupUser({
+          name: 'Test User',
+          email: 'test@example.com',
+          password: 'password123',
+        })
 
-      expect(result).to.deep.equal({
-        id: 1,
-        name: 'Test User',
-        email: 'test@example.com',
-      })
+        expect(result).to.deep.equal({
+          id: 1,
+          name: 'Test User',
+          email: 'test@example.com',
+        })
 
-      const insertValues = executeStub.secondCall.args[1] as string[]
+        const insertValues = executeStub.secondCall.args[1] as string[]
 
-      expect(insertValues[2]).not.to.equal('password123')
-      expect(await bcrypt.compare('password123', insertValues[2])).to.equal(true)
+        expect(insertValues[2]).not.to.equal('password123')
+        expect(await bcrypt.compare('password123', insertValues[2])).to.equal(true)
+      } catch (error) {
+        throw error
+      }
     })
 
     it('should reject a password shorter than 8 characters', async () => {
@@ -85,34 +89,38 @@ describe('Authentication Service', () => {
 
   describe('loginUser', () => {
     it('should login a user with correct credentials', async () => {
-      const passwordHash = await bcrypt.hash('password123', 10)
+      try {
+        const passwordHash = await bcrypt.hash('password123', 10)
 
-      executeStub.resolves([
-        [{
+        executeStub.resolves([
+          [{
+            id: 1,
+            name: 'Test User',
+            email: 'test@example.com',
+            password: passwordHash,
+          }],
+          [],
+        ] as any)
+
+        const result = await loginUser({
+          email: 'test@example.com',
+          password: 'password123',
+        })
+
+        expect(result.user).to.deep.equal({
           id: 1,
           name: 'Test User',
           email: 'test@example.com',
-          password: passwordHash,
-        }],
-        [],
-      ] as any)
+        })
 
-      const result = await loginUser({
-        email: 'test@example.com',
-        password: 'password123',
-      })
+        const decoded = jwt.verify(result.token, JWT_SECRET) as {
+          userId: number
+        }
 
-      expect(result.user).to.deep.equal({
-        id: 1,
-        name: 'Test User',
-        email: 'test@example.com',
-      })
-
-      const decoded = jwt.verify(result.token, JWT_SECRET) as {
-        userId: number
+        expect(decoded.userId).to.equal(1)
+      } catch (error) {
+        throw error
       }
-
-      expect(decoded.userId).to.equal(1)
     })
 
     it('should reject incorrect login credentials', async () => {
@@ -136,22 +144,26 @@ describe('Authentication Service', () => {
 
   describe('getUserById', () => {
     it('should return a user profile', async () => {
-      executeStub.resolves([
-        [{
+      try {
+        executeStub.resolves([
+          [{
+            id: 1,
+            name: 'Test User',
+            email: 'test@example.com',
+          }],
+          [],
+        ] as any)
+
+        const result = await getUserById(1)
+
+        expect(result).to.deep.equal({
           id: 1,
           name: 'Test User',
           email: 'test@example.com',
-        }],
-        [],
-      ] as any)
-
-      const result = await getUserById(1)
-
-      expect(result).to.deep.equal({
-        id: 1,
-        name: 'Test User',
-        email: 'test@example.com',
-      })
+        })
+      } catch (error) {
+        throw error
+      }
     })
 
     it('should reject when the user does not exist', async () => {
