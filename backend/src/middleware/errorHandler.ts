@@ -32,10 +32,27 @@ const errorHandler: ErrorRequestHandler = (error, req, res, next) => {
         }
       : {}
 
-  logger.error(
-    { statusCode, errorType, ...errorDetails },
-    'An unexpected error occurred'
-  )
+  let logMessage = 'Unexpected server error'
+
+  if (errorType === 'invalid_json') {
+    logMessage = 'Invalid JSON request body'
+  } else if (errorType === 'request_too_large') {
+    logMessage = 'Request body too large'
+  } else if (errorType === 'client_error') {
+    logMessage = 'Client request error'
+  }
+
+  if (errorType === 'unexpected_error') {
+    logger.error(
+      { statusCode, errorType, ...errorDetails },
+      logMessage
+    )
+  } else {
+    logger.warn(
+      { statusCode, errorType },
+      logMessage
+    )
+  }
 
   res.status(statusCode).json({
     message,
