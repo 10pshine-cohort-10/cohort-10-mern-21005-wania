@@ -14,6 +14,14 @@ const errorHandler: ErrorRequestHandler = (error, req, res, next) => {
     statusCode = 413
     message = 'Request body too large'
     errorType = 'request_too_large'
+  } else if (
+    typeof error?.status === 'number' &&
+    error.status >= 400 &&
+    error.status < 500
+  ) {
+    statusCode = error.status
+    message = 'Invalid request'
+    errorType = 'client_error'
   }
 
   const errorDetails =
