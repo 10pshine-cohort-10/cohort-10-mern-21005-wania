@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
+import type { KeyboardEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { X, Plus, Pin, Tags } from 'lucide-react'
+import DOMPurify from 'dompurify'
 
 import {
   createNote,
@@ -9,6 +11,8 @@ import {
   togglePin,
   type Note,
 } from '../services/noteService'
+
+import { getCurrentUser } from '../services/authService'
 
 import NoteEditor from '../components/NoteEditor'
 import '../styles/CreateNote.css'
@@ -29,7 +33,8 @@ const paperColours: PaperColour[] = [
 
 const paperStyles = ['Plain', 'Dotted', 'Lined', 'Grid']
 const defaultTags = ['Study', 'Personal', 'Work', 'Ideas']
-const customTagsKey = 'paperly-custom-tags'
+const customTagsPrefix = 'paperly-custom-tags'
+const oldCustomTagsKey = 'paperly-custom-tags'
 
 function getUniqueCustomTags(tags: string[]) {
   const uniqueTags: string[] = []
@@ -53,8 +58,8 @@ function getUniqueCustomTags(tags: string[]) {
   return uniqueTags
 }
 
-function getSavedCustomTags() {
-  const savedTags = localStorage.getItem(customTagsKey)
+function getSavedCustomTags(storageKey: string) {
+  const savedTags = localStorage.getItem(storageKey)
 
   if (!savedTags) return []
 
@@ -79,14 +84,20 @@ function CreateNote() {
 
   const editorRef = useRef<HTMLDivElement>(null)
   const isSaving = useRef(false)
+  const isMounted = useRef(true)
+  const navigationTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const addTagButtonRef = useRef<HTMLButtonElement>(null)
+  const tagPopupRef = useRef<HTMLDivElement>(null)
+  const wasTagPopupOpen = useRef(false)
 
   const existingNote = location.state?.note as Note | undefined
 
   const [title, setTitle] = useState(existingNote?.title || '')
   const [tag, setTag] = useState(existingNote?.tag ?? 'Personal')
-  const [customTags, setCustomTags] = useState<string[]>(
-    getSavedCustomTags
-  )
+  const [customTags, setCustomTags] = useState<string[]>([])
+  const [customTagsKey, setCustomTagsKey] = useState('')
+  const [customTagsError, setCustomTagsError] = useState('')
+  const [retryCount, setRetryCount] = useState(0)
   const [paperStyle, setPaperStyle] = useState(
     existingNote?.paperStyle || 'Plain'
   )
@@ -106,25 +117,90 @@ function CreateNote() {
   const [isSavingNote, setIsSavingNote] = useState(false)
 
   useEffect(() => {
+    isMounted.current = true
+
+    return () => {
+      isMounted.current = false
+
+      if (navigationTimer.current !== null) {
+        window.clearTimeout(navigationTimer.current)
+      }
+    }
+  }, [])
+
+  useEffect(() => {
+    if (isTagPopupOpen) {
+      wasTagPopupOpen.current = true
+      return
+    }
+
+    if (wasTagPopupOpen.current) {
+      addTagButtonRef.current?.focus()
+      wasTagPopupOpen.current = false
+    }
+  }, [isTagPopupOpen])
+
+  useEffect(() => {
     if (editorRef.current) {
-      editorRef.current.innerHTML = existingNote?.content || ''
+      editorRef.current.innerHTML = DOMPurify.sanitize(
+        existingNote?.content || '',
+        { ADD_ATTR: ['contenteditable'] }
+      )
     }
   }, [existingNote])
 
   useEffect(() => {
+    let isActive = true
+
+    const loadCustomTags = async () => {
+      setCustomTagsError('')
+
+      try {
+        const user = await getCurrentUser()
+
+        if (!isActive) return
+
+        const storageKey = `${customTagsPrefix}-${user.id}`
+        const savedTags = getSavedCustomTags(storageKey)
+
+        const noteTags = existingNote?.tag
+          ? [...savedTags, existingNote.tag]
+          : savedTags
+
+        setCustomTagsKey(storageKey)
+        setCustomTags(getUniqueCustomTags(noteTags))
+
+        localStorage.removeItem(oldCustomTagsKey)
+      } catch {
+        if (!isActive) return
+
+        setCustomTagsKey('')
+        setCustomTags(
+          getUniqueCustomTags(
+            existingNote?.tag ? [existingNote.tag] : []
+          )
+        )
+        setCustomTagsError(
+          'Unable to load your custom tags. Please try again.'
+        )
+      }
+    }
+
+    loadCustomTags()
+
+    return () => {
+      isActive = false
+    }
+  }, [existingNote?.tag, retryCount])
+
+  useEffect(() => {
+    if (!customTagsKey) return
+
     localStorage.setItem(
       customTagsKey,
       JSON.stringify(customTags)
     )
-  }, [customTags])
-
-  useEffect(() => {
-    if (existingNote?.tag) {
-      setCustomTags((current) =>
-        getUniqueCustomTags([...current, existingNote.tag])
-      )
-    }
-  }, [existingNote])
+  }, [customTags, customTagsKey])
 
   useEffect(() => {
     if (!notification) return
@@ -139,6 +215,39 @@ function CreateNote() {
   const addTag = () => {
     setNewTagName('')
     setIsTagPopupOpen(true)
+  }
+
+  const handleTagPopupKeyDown = (
+    event: KeyboardEvent<HTMLDivElement>
+  ) => {
+    if (event.key === 'Escape') {
+      event.preventDefault()
+      setIsTagPopupOpen(false)
+      return
+    }
+
+    if (event.key !== 'Tab') return
+
+    const focusableElements =
+      tagPopupRef.current?.querySelectorAll<HTMLElement>(
+        'input:not([disabled]), button:not([disabled])'
+      )
+
+    if (!focusableElements?.length) return
+
+    const firstElement = focusableElements[0]
+    const lastElement = focusableElements[focusableElements.length - 1]
+
+    if (event.shiftKey && document.activeElement === firstElement) {
+      event.preventDefault()
+      lastElement.focus()
+    } else if (
+      !event.shiftKey &&
+      document.activeElement === lastElement
+    ) {
+      event.preventDefault()
+      firstElement.focus()
+    }
   }
 
   const saveNewTag = () => {
@@ -244,6 +353,8 @@ function CreateNote() {
         }
       }
 
+      if (!isMounted.current) return
+
       setNotificationType(pinUpdateFailed ? 'error' : 'success')
       setNotification(
         pinUpdateFailed
@@ -251,10 +362,14 @@ function CreateNote() {
           : 'Note saved successfully!'
       )
 
-      window.setTimeout(() => {
-        navigate('/dashboard')
+      navigationTimer.current = window.setTimeout(() => {
+        if (isMounted.current) {
+          navigate('/dashboard')
+        }
       }, 500)
     } catch (error) {
+      if (!isMounted.current) return
+
       isSaving.current = false
       setIsSavingNote(false)
 
@@ -291,6 +406,7 @@ function CreateNote() {
               type="button"
               aria-label="Close"
               onClick={() => navigate('/dashboard')}
+              disabled={isSavingNote}
             >
               <X size={22} />
             </button>
@@ -301,6 +417,7 @@ function CreateNote() {
             type="text"
             placeholder="Enter note title..."
             value={title}
+            disabled={isSavingNote}
             onChange={(event) => {
               setTitle(event.target.value)
               setTitleError('')
@@ -318,6 +435,7 @@ function CreateNote() {
               <select
                 aria-label="Choose tag"
                 value={tag}
+                disabled={isSavingNote}
                 onChange={(event) => setTag(event.target.value)}
               >
                 <option value="">No Tag</option>
@@ -330,13 +448,28 @@ function CreateNote() {
               </select>
 
               <button
+                ref={addTagButtonRef}
                 className="add-tag-button"
                 type="button"
                 onClick={addTag}
+                disabled={isSavingNote || !customTagsKey}
               >
                 <Plus size={15} />
                 Add tag
               </button>
+
+              {customTagsError && (
+                <div className="custom-tags-error" role="alert">
+                  <p>{customTagsError}</p>
+                  <button
+                    type="button"
+                    onClick={() => setRetryCount((count) => count + 1)}
+                    disabled={isSavingNote}
+                  >
+                    Retry
+                  </button>
+                </div>
+              )}
             </div>
 
             <button
@@ -344,6 +477,7 @@ function CreateNote() {
               type="button"
               aria-pressed={pinned}
               onClick={() => setPinned((current) => !current)}
+              disabled={isSavingNote}
             >
               <Pin size={17} fill={pinned ? 'currentColor' : 'none'} />
               {pinned ? 'Pinned' : 'Pin'}
@@ -358,6 +492,7 @@ function CreateNote() {
                 <select
                   id="paper-theme"
                   value={paperStyle}
+                  disabled={isSavingNote}
                   onChange={(event) => setPaperStyle(event.target.value)}
                 >
                   {paperStyles.map((style) => (
@@ -383,6 +518,7 @@ function CreateNote() {
                     aria-label={`${colour.name} background`}
                     aria-pressed={paperColour === colour.value}
                     onClick={() => setPaperColour(colour.value)}
+                    disabled={isSavingNote}
                   />
                 ))}
               </div>
@@ -393,6 +529,7 @@ function CreateNote() {
             editorRef={editorRef}
             paperColour={paperColour}
             paperStyle={paperStyle}
+            disabled={isSavingNote}
           />
 
           <footer className="create-note-footer">
@@ -421,10 +558,12 @@ function CreateNote() {
         createPortal(
           <div className="tag-popup-overlay">
             <div
+              ref={tagPopupRef}
               className="tag-popup"
               role="dialog"
               aria-modal="true"
               aria-labelledby="tag-popup-title"
+              onKeyDown={handleTagPopupKeyDown}
             >
               <div className="tag-popup-heading">
                 <Tags size={20} />

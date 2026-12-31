@@ -145,15 +145,22 @@ function Dashboard() {
   const userEmail = user?.email || ''
 
   useEffect(() => {
+    let isActive = true
+
     const loadDashboard = async () => {
       try {
         const currentUser = await getCurrentUser()
+
+        if (!isActive) return
+
         setUser(currentUser)
 
         const [activeResult, trashResult] = await Promise.allSettled([
           getNotes(1),
           getTrashNotes(1),
         ])
+
+        if (!isActive) return
 
         if (activeResult.status === 'fulfilled') {
           setNotes((current) => [
@@ -183,6 +190,8 @@ function Dashboard() {
           )
         }
       } catch (error) {
+        if (!isActive) return
+
         const message =
           error instanceof Error ? error.message : 'Unable to load dashboard'
 
@@ -196,11 +205,17 @@ function Dashboard() {
           navigate('/login', { replace: true })
         }
       } finally {
-        setIsLoading(false)
+        if (isActive) {
+          setIsLoading(false)
+        }
       }
     }
 
     loadDashboard()
+
+    return () => {
+      isActive = false
+    }
   }, [navigate])
 
   useEffect(() => {
