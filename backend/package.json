@@ -7,7 +7,8 @@
     "dev": "tsx watch src/server.ts",
     "build": "tsc",
     "start": "node dist/server.js",
-    "test": "mocha --require dotenv/config --require tsx --extension ts test/**/*.test.ts"
+    "test": "mocha --require dotenv/config --require tsx --extension ts test/**/*.test.ts",
+    "test:types": "tsc -p tsconfig.test.json"
   },
   "keywords": [],
   "type": "commonjs",

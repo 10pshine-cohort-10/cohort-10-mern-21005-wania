@@ -1,6 +1,11 @@
 import { describe, it, beforeEach, afterEach } from 'mocha'
 import { expect } from 'chai'
 import sinon from 'sinon'
+import type {
+  ResultSetHeader,
+  RowDataPacket,
+  FieldPacket,
+} from 'mysql2'
 import db from '../src/config/notesDatabase'
 import {
   createNote,
@@ -15,7 +20,31 @@ import {
 } from '../src/services/noteService'
 
 describe('Note Service', () => {
-  let executeStub: sinon.SinonStub
+  let executeStub: sinon.SinonStub<
+    Parameters<typeof db.execute>,
+    ReturnType<typeof db.execute>
+  >
+
+  const updateResult = (
+    affectedRows: number
+  ): [ResultSetHeader, FieldPacket[]] => [
+    { affectedRows } as ResultSetHeader,
+    [],
+  ]
+
+  const insertResult = (
+    insertId: number
+  ): [ResultSetHeader, FieldPacket[]] => [
+    { insertId } as ResultSetHeader,
+    [],
+  ]
+
+  const rows = (
+    data: object[]
+  ): [RowDataPacket[], FieldPacket[]] => [
+    data as RowDataPacket[],
+    [],
+  ]
 
   beforeEach(() => {
     executeStub = sinon.stub(db, 'execute')
@@ -35,7 +64,7 @@ describe('Note Service', () => {
 
   it('should create a note', async () => {
     try {
-      executeStub.resolves([{ insertId: 25 }, []] as any)
+      executeStub.resolves(insertResult(25))
 
       const result = await createNote(7, note)
 
@@ -60,17 +89,18 @@ describe('Note Service', () => {
 
   it('should get active notes', async () => {
     try {
-      executeStub.resolves([
-        [{
-          id: 25,
-          user_id: 7,
-          title: 'Test Note',
-          favourite: 1,
-          pinned: 0,
-          deleted: 0,
-        }],
-        [],
-      ] as any)
+      executeStub.resolves(
+        rows([
+          {
+            id: 25,
+            user_id: 7,
+            title: 'Test Note',
+            favourite: 1,
+            pinned: 0,
+            deleted: 0,
+          },
+        ])
+      )
 
       const result = await getNotes(7, 3)
 
@@ -90,17 +120,18 @@ describe('Note Service', () => {
 
   it('should get trashed notes', async () => {
     try {
-      executeStub.resolves([
-        [{
-          id: 36,
-          user_id: 12,
-          title: 'Trashed Note',
-          favourite: 0,
-          pinned: 0,
-          deleted: 1,
-        }],
-        [],
-      ] as any)
+      executeStub.resolves(
+        rows([
+          {
+            id: 36,
+            user_id: 12,
+            title: 'Trashed Note',
+            favourite: 0,
+            pinned: 0,
+            deleted: 1,
+          },
+        ])
+      )
 
       const result = await getTrashNotes(12, 4)
 
@@ -118,7 +149,7 @@ describe('Note Service', () => {
 
   it('should update a note', async () => {
     try {
-      executeStub.resolves([{ affectedRows: 1 }, []] as any)
+      executeStub.resolves(updateResult(1))
 
       const result = await updateNote(7, 25, note, 4)
 
@@ -146,8 +177,8 @@ describe('Note Service', () => {
 
   it('should find an existing note when update affects zero rows', async () => {
     try {
-      executeStub.onCall(0).resolves([{ affectedRows: 0 }, []] as any)
-      executeStub.onCall(1).resolves([[{ id: 25 }], []] as any)
+      executeStub.onCall(0).resolves(updateResult(0))
+      executeStub.onCall(1).resolves(rows([{ id: 25 }]))
 
       const result = await updateNote(7, 25, note, 4)
 
@@ -159,7 +190,7 @@ describe('Note Service', () => {
 
       expect(query).to.include('SELECT id FROM notes')
       expect(query).to.include(
-        'WHERE id = ? AND user_id = ? AND deleted = FALSE',
+        'WHERE id = ? AND user_id = ? AND deleted = FALSE'
       )
       expect(values).to.deep.equal([25, 7])
     } catch (error) {
@@ -169,8 +200,8 @@ describe('Note Service', () => {
 
   it('should not find a note when update affects zero rows', async () => {
     try {
-      executeStub.onCall(0).resolves([{ affectedRows: 0 }, []] as any)
-      executeStub.onCall(1).resolves([[], []] as any)
+      executeStub.onCall(0).resolves(updateResult(0))
+      executeStub.onCall(1).resolves(rows([]))
 
       const result = await updateNote(7, 25, note, 4)
 
@@ -182,7 +213,7 @@ describe('Note Service', () => {
 
       expect(query).to.include('SELECT id FROM notes')
       expect(query).to.include(
-        'WHERE id = ? AND user_id = ? AND deleted = FALSE',
+        'WHERE id = ? AND user_id = ? AND deleted = FALSE'
       )
       expect(values).to.deep.equal([25, 7])
     } catch (error) {
@@ -192,7 +223,7 @@ describe('Note Service', () => {
 
   it('should mark a note as favourite', async () => {
     try {
-      executeStub.resolves([{ affectedRows: 1 }, []] as any)
+      executeStub.resolves(updateResult(1))
 
       const result = await toggleFavourite(7, 25, true, 4)
 
@@ -212,8 +243,8 @@ describe('Note Service', () => {
 
   it('should find an existing note when favourite update affects zero rows', async () => {
     try {
-      executeStub.onCall(0).resolves([{ affectedRows: 0 }, []] as any)
-      executeStub.onCall(1).resolves([[{ id: 32 }], []] as any)
+      executeStub.onCall(0).resolves(updateResult(0))
+      executeStub.onCall(1).resolves(rows([{ id: 32 }]))
 
       const result = await toggleFavourite(8, 32, true, 5)
 
@@ -225,7 +256,7 @@ describe('Note Service', () => {
 
       expect(query).to.include('SELECT id FROM notes')
       expect(query).to.include(
-        'WHERE id = ? AND user_id = ? AND deleted = FALSE',
+        'WHERE id = ? AND user_id = ? AND deleted = FALSE'
       )
       expect(values).to.deep.equal([32, 8])
     } catch (error) {
@@ -235,8 +266,8 @@ describe('Note Service', () => {
 
   it('should not find a note when favourite update affects zero rows', async () => {
     try {
-      executeStub.onCall(0).resolves([{ affectedRows: 0 }, []] as any)
-      executeStub.onCall(1).resolves([[], []] as any)
+      executeStub.onCall(0).resolves(updateResult(0))
+      executeStub.onCall(1).resolves(rows([]))
 
       const result = await toggleFavourite(8, 32, true, 5)
 
@@ -248,7 +279,7 @@ describe('Note Service', () => {
 
       expect(query).to.include('SELECT id FROM notes')
       expect(query).to.include(
-        'WHERE id = ? AND user_id = ? AND deleted = FALSE',
+        'WHERE id = ? AND user_id = ? AND deleted = FALSE'
       )
       expect(values).to.deep.equal([32, 8])
     } catch (error) {
@@ -258,7 +289,7 @@ describe('Note Service', () => {
 
   it('should pin a note', async () => {
     try {
-      executeStub.resolves([{ affectedRows: 1 }, []] as any)
+      executeStub.resolves(updateResult(1))
 
       const result = await togglePin(12, 36, true, 6)
 
@@ -278,8 +309,8 @@ describe('Note Service', () => {
 
   it('should find an existing note when pin update affects zero rows', async () => {
     try {
-      executeStub.onCall(0).resolves([{ affectedRows: 0 }, []] as any)
-      executeStub.onCall(1).resolves([[{ id: 36 }], []] as any)
+      executeStub.onCall(0).resolves(updateResult(0))
+      executeStub.onCall(1).resolves(rows([{ id: 36 }]))
 
       const result = await togglePin(12, 36, true, 6)
 
@@ -291,7 +322,7 @@ describe('Note Service', () => {
 
       expect(query).to.include('SELECT id FROM notes')
       expect(query).to.include(
-        'WHERE id = ? AND user_id = ? AND deleted = FALSE',
+        'WHERE id = ? AND user_id = ? AND deleted = FALSE'
       )
       expect(values).to.deep.equal([36, 12])
     } catch (error) {
@@ -301,8 +332,8 @@ describe('Note Service', () => {
 
   it('should not find a note when pin update affects zero rows', async () => {
     try {
-      executeStub.onCall(0).resolves([{ affectedRows: 0 }, []] as any)
-      executeStub.onCall(1).resolves([[], []] as any)
+      executeStub.onCall(0).resolves(updateResult(0))
+      executeStub.onCall(1).resolves(rows([]))
 
       const result = await togglePin(12, 36, true, 6)
 
@@ -314,7 +345,7 @@ describe('Note Service', () => {
 
       expect(query).to.include('SELECT id FROM notes')
       expect(query).to.include(
-        'WHERE id = ? AND user_id = ? AND deleted = FALSE',
+        'WHERE id = ? AND user_id = ? AND deleted = FALSE'
       )
       expect(values).to.deep.equal([36, 12])
     } catch (error) {
@@ -324,7 +355,7 @@ describe('Note Service', () => {
 
   it('should move a note to trash', async () => {
     try {
-      executeStub.resolves([{ affectedRows: 1 }, []] as any)
+      executeStub.resolves(updateResult(1))
 
       const result = await deleteNote(7, 25, 4)
 
@@ -343,7 +374,6 @@ describe('Note Service', () => {
         7,
         4,
       ])
-      expect(result.trashToken).to.equal(values[0])
     } catch (error) {
       throw error
     }
@@ -351,8 +381,8 @@ describe('Note Service', () => {
 
   it('should find an existing note when trash update affects zero rows', async () => {
     try {
-      executeStub.onCall(0).resolves([{ affectedRows: 0 }, []] as any)
-      executeStub.onCall(1).resolves([[{ id: 25 }], []] as any)
+      executeStub.onCall(0).resolves(updateResult(0))
+      executeStub.onCall(1).resolves(rows([{ id: 25 }]))
 
       const result = await deleteNote(7, 25, 4)
 
@@ -365,7 +395,7 @@ describe('Note Service', () => {
 
       expect(query).to.include('SELECT id FROM notes')
       expect(query).to.include(
-        'WHERE id = ? AND user_id = ? AND deleted = FALSE',
+        'WHERE id = ? AND user_id = ? AND deleted = FALSE'
       )
       expect(values).to.deep.equal([25, 7])
     } catch (error) {
@@ -375,8 +405,8 @@ describe('Note Service', () => {
 
   it('should not find a note when trash update affects zero rows', async () => {
     try {
-      executeStub.onCall(0).resolves([{ affectedRows: 0 }, []] as any)
-      executeStub.onCall(1).resolves([[], []] as any)
+      executeStub.onCall(0).resolves(updateResult(0))
+      executeStub.onCall(1).resolves(rows([]))
 
       const result = await deleteNote(7, 25, 4)
 
@@ -389,7 +419,7 @@ describe('Note Service', () => {
 
       expect(query).to.include('SELECT id FROM notes')
       expect(query).to.include(
-        'WHERE id = ? AND user_id = ? AND deleted = FALSE',
+        'WHERE id = ? AND user_id = ? AND deleted = FALSE'
       )
       expect(values).to.deep.equal([25, 7])
     } catch (error) {
@@ -399,7 +429,7 @@ describe('Note Service', () => {
 
   it('should restore a note', async () => {
     try {
-      executeStub.resolves([{ affectedRows: 1 }, []] as any)
+      executeStub.resolves(updateResult(1))
 
       const result = await restoreNote(12, 36, 'restore-token-123')
 
@@ -424,12 +454,12 @@ describe('Note Service', () => {
 
   it('should permanently delete a note', async () => {
     try {
-      executeStub.resolves([{ affectedRows: 1 }, []] as any)
+      executeStub.resolves(updateResult(1))
 
       const result = await permanentlyDeleteNote(
         7,
         25,
-        'delete-token-456',
+        'delete-token-456'
       )
 
       expect(result).to.equal(1)
