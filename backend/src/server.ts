@@ -5,10 +5,15 @@ import db from './config/database'
 import notesDb from './config/notesDatabase'
 import authRoutes from './routes/authRoutes'
 import noteRoutes from './routes/noteRoutes'
+import requestLogger from './middleware/requestLogger'
+import logger from './config/logger'
+import errorHandler from './middleware/errorHandler'
 
 const app = express()
+app.disable('x-powered-by')
 const PORT = Number(process.env.PORT) || 5000
 
+app.use(requestLogger)
 app.use(express.json())
 
 app.use('/api/auth', authRoutes)
@@ -26,15 +31,17 @@ const startServer = async () => {
     const notesConnection = await notesDb.getConnection()
     notesConnection.release()
 
-    console.log('MySQL database connections established successfully')
+    logger.info('MySQL database connections established successfully')
 
     app.listen(PORT, () => {
-      console.log(`Server is running on http://localhost:${PORT}`)
+      logger.info(`Server is running on http://localhost:${PORT}`)
     })
   } catch (error) {
-    console.error('MySQL connection failed:', error)
+    logger.error(error, 'MySQL connection failed')
     process.exit(1)
   }
 }
 
-startServer()
+app.use(errorHandler)
+
+void startServer()

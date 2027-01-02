@@ -1,6 +1,5 @@
-
 import { useState, useRef, type FormEvent } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { Eye, EyeOff } from 'lucide-react'
 import { loginUser } from '../services/authService'
 
@@ -31,7 +30,7 @@ function Login() {
 
     try {
       await loginUser({ email, password })
-      navigate('/dashboard', { replace: true })
+      void navigate('/dashboard', { replace: true })
     } catch (error) {
       const message =
         error instanceof Error ? error.message : 'Login failed'
@@ -50,8 +49,8 @@ function Login() {
           type="email"
           id="email"
           name="email"
-          placeholder="Email Address"
-          aria-label="Email Address"
+          placeholder="Email"
+          aria-label="Email"
           autoComplete="email"
           onChange={handleInputChange}
           required
@@ -86,6 +85,10 @@ function Login() {
       <button type="submit" className="auth-button" disabled={isPending}>
         {isPending ? 'Logging in...' : 'Login'}
       </button>
+
+      <p className="auth-switch">
+        Don't have an account? <Link to="/signup">Sign up</Link>
+      </p>
     </form>
   )
 }

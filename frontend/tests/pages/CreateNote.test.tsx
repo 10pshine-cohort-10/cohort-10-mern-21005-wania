@@ -1,12 +1,18 @@
+import { beforeEach, describe, expect, jest, test } from '@jest/globals'
+import '@testing-library/jest-dom/jest-globals'
+
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import type { RefObject } from 'react'
 
 import CreateNote from '../../src/pages/CreateNote'
+
 import {
   createNote,
   updateNote,
+  togglePin,
 } from '../../src/services/noteService'
+
 import { getCurrentUser } from '../../src/services/authService'
 import type { Note } from '../../src/services/noteService'
 
@@ -35,6 +41,11 @@ jest.mock('../../src/components/NoteEditor', () => ({
   ),
 }))
 
+const mockedCreateNote = jest.mocked(createNote)
+const mockedUpdateNote = jest.mocked(updateNote)
+const mockedTogglePin = jest.mocked(togglePin)
+const mockedGetCurrentUser = jest.mocked(getCurrentUser)
+
 const existingNote = {
   id: 1,
   title: 'Existing note',
@@ -55,15 +66,28 @@ describe('CreateNote Page', () => {
     jest.clearAllMocks()
     localStorage.clear()
 
-    jest.mocked(getCurrentUser).mockResolvedValue({
+    mockedGetCurrentUser.mockResolvedValue({
       id: 1,
       name: 'Test User',
       email: 'test@example.com',
     })
+
+    mockedCreateNote.mockResolvedValue({
+      noteId: 2,
+      message: 'Note created successfully',
+    })
+
+    mockedUpdateNote.mockResolvedValue({
+      message: 'Note updated successfully',
+    })
+
+    mockedTogglePin.mockResolvedValue({
+      message: 'Pin updated successfully',
+    })
   })
 
-  const renderCreateNote = async (note?: Note) => {
-    const result = render(
+  const renderPage = (note?: Note) =>
+    render(
       <MemoryRouter
         initialEntries={[
           {
@@ -82,8 +106,13 @@ describe('CreateNote Page', () => {
       </MemoryRouter>,
     )
 
+  const renderCreateNote = async (note?: Note) => {
+    const result = renderPage(note)
+
     await waitFor(() => {
-      expect(localStorage.getItem('paperly-custom-tags-1')).toBe('[]')
+      expect(
+        screen.getByRole('button', { name: /Add tag/i }),
+      ).toBeEnabled()
     })
 
     return result
@@ -114,7 +143,7 @@ describe('CreateNote Page', () => {
       screen.getByText('Please enter something to save.'),
     ).toBeInTheDocument()
 
-    expect(createNote).not.toHaveBeenCalled()
+    expect(mockedCreateNote).not.toHaveBeenCalled()
   })
 
   test('should require a title when note content is entered', async () => {
@@ -135,15 +164,10 @@ describe('CreateNote Page', () => {
       screen.getByText('Please enter a title.'),
     ).toBeInTheDocument()
 
-    expect(createNote).not.toHaveBeenCalled()
+    expect(mockedCreateNote).not.toHaveBeenCalled()
   })
 
   test('should create a note with the entered details', async () => {
-    jest.mocked(createNote).mockResolvedValue({
-      noteId: 2,
-      message: 'Note created successfully',
-    })
-
     await renderCreateNote()
 
     fireEvent.change(
@@ -168,7 +192,7 @@ describe('CreateNote Page', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save Note' }))
 
     await waitFor(() => {
-      expect(createNote).toHaveBeenCalledWith({
+      expect(mockedCreateNote).toHaveBeenCalledWith({
         title: 'My study notes',
         content: '',
         tag: 'Study',
@@ -195,10 +219,6 @@ describe('CreateNote Page', () => {
   })
 
   test('should update an existing note', async () => {
-    jest.mocked(updateNote).mockResolvedValue({
-      message: 'Note updated successfully',
-    })
-
     await renderCreateNote(existingNote)
 
     fireEvent.change(
@@ -211,7 +231,7 @@ describe('CreateNote Page', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save Note' }))
 
     await waitFor(() => {
-      expect(updateNote).toHaveBeenCalledWith(
+      expect(mockedUpdateNote).toHaveBeenCalledWith(
         1,
         {
           title: 'Updated study notes',
@@ -226,7 +246,7 @@ describe('CreateNote Page', () => {
   })
 
   test('should display an error when saving fails', async () => {
-    jest.mocked(createNote).mockRejectedValue(
+    mockedCreateNote.mockRejectedValueOnce(
       new Error('Unable to save note'),
     )
 
@@ -244,5 +264,200 @@ describe('CreateNote Page', () => {
     expect(
       await screen.findByText('Unable to save note'),
     ).toBeInTheDocument()
+  })
+
+  test('should load saved custom tags', async () => {
+    localStorage.setItem(
+      'paperly-custom-tags-1',
+      JSON.stringify(['Travel', 'Study', 'travel']),
+    )
+
+    await renderCreateNote()
+
+    expect(
+      screen.getByRole('option', { name: 'Travel' }),
+    ).toBeInTheDocument()
+
+    expect(
+      screen.getAllByRole('option', { name: 'Travel' }),
+    ).toHaveLength(1)
+
+    await waitFor(() => {
+      expect(
+        localStorage.getItem('paperly-custom-tags-1'),
+      ).toBe(JSON.stringify(['Travel']))
+    })
+  })
+
+  test('should add a new custom tag', async () => {
+    await renderCreateNote()
+
+    fireEvent.click(
+      screen.getByRole('button', { name: /Add tag/i }),
+    )
+
+    fireEvent.change(screen.getByLabelText('TAG NAME'), {
+      target: { value: 'Travel' },
+    })
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Save' }),
+    )
+
+    expect(screen.getByLabelText('Choose tag')).toHaveValue('Travel')
+
+    await waitFor(() => {
+      expect(
+        localStorage.getItem('paperly-custom-tags-1'),
+      ).toBe(JSON.stringify(['Travel']))
+    })
+  })
+
+  test('should select an existing tag instead of adding a duplicate', async () => {
+    await renderCreateNote()
+
+    fireEvent.click(
+      screen.getByRole('button', { name: /Add tag/i }),
+    )
+
+    fireEvent.change(screen.getByLabelText('TAG NAME'), {
+      target: { value: 'study' },
+    })
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Save' }),
+    )
+
+    expect(screen.getByLabelText('Choose tag')).toHaveValue('Study')
+
+    await waitFor(() => {
+      expect(
+        localStorage.getItem('paperly-custom-tags-1'),
+      ).toBe('[]')
+    })
+  })
+
+  test('should retry loading custom tags after a failure', async () => {
+    mockedGetCurrentUser.mockRejectedValueOnce(
+      new Error('Unable to load user'),
+    )
+
+    renderPage()
+
+    expect(
+      await screen.findByText(
+        'Unable to load your custom tags. Please try again.',
+      ),
+    ).toBeInTheDocument()
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Retry' }),
+    )
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole('button', { name: /Add tag/i }),
+      ).toBeEnabled()
+    })
+
+    expect(mockedGetCurrentUser).toHaveBeenCalledTimes(2)
+  })
+
+  test('should create a pinned note', async () => {
+    await renderCreateNote()
+
+    fireEvent.change(
+      screen.getByPlaceholderText('Enter note title...'),
+      {
+        target: { value: 'Pinned study note' },
+      },
+    )
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Pin' }),
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save Note' }))
+
+    await waitFor(() => {
+      expect(mockedCreateNote).toHaveBeenCalled()
+
+      expect(mockedTogglePin).toHaveBeenCalledWith(
+        2,
+        true,
+        1,
+      )
+    })
+
+    expect(
+      await screen.findByText('Note saved successfully!'),
+    ).toBeInTheDocument()
+  })
+
+  test('should show a message when pinning a new note fails', async () => {
+    mockedTogglePin.mockRejectedValueOnce(
+      new Error('Unable to update pin'),
+    )
+
+    await renderCreateNote()
+
+    fireEvent.change(
+      screen.getByPlaceholderText('Enter note title...'),
+      {
+        target: { value: 'Pinned study note' },
+      },
+    )
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Pin' }),
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save Note' }))
+
+    expect(
+      await screen.findByText(
+        'Note saved, but pin status could not be updated. You can change it from the dashboard.',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  test('should update the pin status of an existing note', async () => {
+    await renderCreateNote(existingNote)
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Pin' }),
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save Note' }))
+
+    await waitFor(() => {
+      expect(mockedUpdateNote).toHaveBeenCalled()
+
+      expect(mockedTogglePin).toHaveBeenCalledWith(
+        1,
+        true,
+        2,
+      )
+    })
+  })
+
+  test('should navigate to the dashboard when Cancel is clicked', async () => {
+    await renderCreateNote()
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Cancel' }),
+    )
+
+    expect(screen.getByText('Dashboard page')).toBeInTheDocument()
+  })
+
+  test('should navigate to the dashboard when Close is clicked', async () => {
+    await renderCreateNote()
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Close' }),
+    )
+
+    expect(screen.getByText('Dashboard page')).toBeInTheDocument()
   })
 })

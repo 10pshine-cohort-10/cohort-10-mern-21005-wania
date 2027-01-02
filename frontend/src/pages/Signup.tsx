@@ -1,7 +1,6 @@
-
 import { useRef, useState, type FormEvent } from 'react'
 import { Eye, EyeOff } from 'lucide-react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { signupUser } from '../services/authService'
 
 function Signup() {
@@ -42,7 +41,7 @@ function Signup() {
 
     try {
       await signupUser({ name, email, password })
-      navigate('/login')
+      void navigate('/login')
     } catch (error) {
       setError(error instanceof Error ? error.message : 'Signup failed')
     } finally {
@@ -58,8 +57,8 @@ function Signup() {
           type="text"
           id="name"
           name="name"
-          placeholder="Full Name"
-          aria-label="Full Name"
+          placeholder="Name"
+          aria-label="Name"
           autoComplete="name"
           required
         />
@@ -70,8 +69,8 @@ function Signup() {
           type="email"
           id="email"
           name="email"
-          placeholder="Email Address"
-          aria-label="Email Address"
+          placeholder="Email"
+          aria-label="Email"
           autoComplete="email"
           required
         />
@@ -128,6 +127,9 @@ function Signup() {
       <button type="submit" className="auth-button" disabled={isPending}>
         {isPending ? 'Creating account...' : 'Signup'}
       </button>
+      <p className="auth-switch">
+        Already have an account? <Link to="/login">Log in</Link>
+      </p>
     </form>
   )
 }

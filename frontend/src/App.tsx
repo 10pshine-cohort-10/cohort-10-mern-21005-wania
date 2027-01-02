@@ -9,7 +9,9 @@ import { getCurrentUser } from './services/authService'
 import './App.css'
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
-  const [isAuthenticated, setIsAuthenticated] = useState<boolean | null>(null)
+  const [isAuthenticated, setIsAuthenticated] = useState<boolean | null>(() =>
+    sessionStorage.getItem('token') ? null : false
+  )
   const [hasError, setHasError] = useState(false)
   const [retryCount, setRetryCount] = useState(0)
 
@@ -30,10 +32,7 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
     let isActive = true
     const token = sessionStorage.getItem('token')
 
-    setHasError(false)
-
     if (!token) {
-      setIsAuthenticated(false)
       return () => {
         isActive = false
       }
@@ -64,6 +63,7 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
         <p>Unable to verify your session. Please check your connection and try again.</p>
         <button
           onClick={() => {
+            setHasError(false)
             setIsAuthenticated(null)
             setRetryCount((count) => count + 1)
           }}

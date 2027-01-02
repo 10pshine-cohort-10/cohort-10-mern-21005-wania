@@ -29,7 +29,7 @@ describe('Login Component', () => {
   test('should display login form fields', () => {
     renderLogin()
 
-    expect(screen.getByLabelText('Email Address')).toBeInTheDocument()
+    expect(screen.getByLabelText('Email')).toBeInTheDocument()
     expect(screen.getByLabelText('Password')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Login' })).toBeInTheDocument()
   })
@@ -39,7 +39,7 @@ describe('Login Component', () => {
 
     renderLogin()
 
-    fireEvent.change(screen.getByLabelText('Email Address'), {
+    fireEvent.change(screen.getByLabelText('Email'), {
       target: { value: 'test@example.com' },
     })
 
@@ -62,7 +62,7 @@ describe('Login Component', () => {
 
     renderLogin()
 
-    fireEvent.change(screen.getByLabelText('Email Address'), {
+    fireEvent.change(screen.getByLabelText('Email'), {
       target: { value: 'test@example.com' },
     })
 
@@ -86,7 +86,7 @@ describe('Login Component', () => {
 
     renderLogin()
 
-    fireEvent.change(screen.getByLabelText('Email Address'), {
+    fireEvent.change(screen.getByLabelText('Email'), {
       target: { value: 'test@example.com' },
     })
 
@@ -106,7 +106,7 @@ describe('Login Component', () => {
 
     renderLogin()
 
-    fireEvent.change(screen.getByLabelText('Email Address'), {
+    fireEvent.change(screen.getByLabelText('Email'), {
       target: { value: 'test@example.com' },
     })
 
@@ -118,7 +118,7 @@ describe('Login Component', () => {
 
     expect(await screen.findByText('Invalid credentials')).toBeInTheDocument()
 
-    fireEvent.change(screen.getByLabelText('Email Address'), {
+    fireEvent.change(screen.getByLabelText('Email'), {
       target: { value: 'new@example.com' },
     })
 
@@ -153,7 +153,7 @@ describe('Login Component', () => {
 
     renderLogin()
 
-    fireEvent.change(screen.getByLabelText('Email Address'), {
+    fireEvent.change(screen.getByLabelText('Email'), {
       target: { value: 'test@example.com' },
     })
 

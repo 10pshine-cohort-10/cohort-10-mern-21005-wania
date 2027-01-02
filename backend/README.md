@@ -14,6 +14,7 @@ Paperly is a notes application backend built with Node.js, Express.js, TypeScrip
 - bcryptjs
 - mysql2
 - dotenv
+- Pino
 
 ## Database Setup
 
@@ -93,6 +94,7 @@ DB_NAME=notes_app
 DB_PUBLIC_KEY_PATH=certs/public_key.pem
 
 JWT_SECRET=your_secret_key
+LOG_LEVEL=info
 ```
 
 Use your own MySQL password and a strong, randomly generated JWT secret.
@@ -123,6 +125,22 @@ The backend runs at:
 
 The server checks the MySQL connection before starting.
 
+## Logging and Error Handling
+
+The backend uses Pino for logging.
+
+- HTTP request details and response status information are logged using `pino-http`.
+- User activities such as signup, login, and note operations are logged.
+- Expected client errors are logged as warnings using `logger.warn()`.
+- Unexpected server errors are logged using `logger.error()`, including the error name and stack frames.
+- Authorization and cookie headers are redacted from HTTP request logs.
+- Invalid JSON request bodies return a `400 Bad Request` response.
+- Request bodies that exceed the configured size limit return a `413 Payload Too Large` response.
+- Other client errors preserve their original 4xx status codes.
+- Unexpected server errors return a `500 Internal Server Error` response.
+
+The `LOG_LEVEL` environment variable controls the logging level. Its default value is `info`.
+
 ## Build and Start
 
 Compile the TypeScript code:
@@ -138,6 +156,34 @@ npm start
 ```
 
 Run the build command before starting the compiled version.
+
+## Testing
+
+The backend uses Mocha and Chai for unit testing.
+
+The tests cover:
+
+- Authentication controllers, middleware, and services.
+- Note controllers and services.
+- Server setup and API error handling.
+
+Run the backend tests:
+
+```bash
+npm test
+```
+
+Check TypeScript types in the backend source and tests:
+
+```bash
+npm run test:types
+```
+
+Generate a test coverage report:
+
+```bash
+npm run test:coverage
+```
 
 ## API Endpoints
 
