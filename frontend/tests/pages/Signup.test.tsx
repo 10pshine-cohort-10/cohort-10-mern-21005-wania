@@ -30,11 +30,11 @@ describe('Signup Component', () => {
     password = 'Password123',
     confirmPassword = 'Password123',
   ) => {
-    fireEvent.change(screen.getByLabelText('Full Name'), {
+    fireEvent.change(screen.getByLabelText('Name'), {
       target: { value: 'Test User' },
     })
 
-    fireEvent.change(screen.getByLabelText('Email Address'), {
+    fireEvent.change(screen.getByLabelText('Email'), {
       target: { value: 'test@example.com' },
     })
 
@@ -50,8 +50,8 @@ describe('Signup Component', () => {
   test('should display signup form fields', () => {
     renderSignup()
 
-    expect(screen.getByLabelText('Full Name')).toBeInTheDocument()
-    expect(screen.getByLabelText('Email Address')).toBeInTheDocument()
+    expect(screen.getByLabelText('Name')).toBeInTheDocument()
+    expect(screen.getByLabelText('Email')).toBeInTheDocument()
     expect(screen.getByLabelText('Password')).toBeInTheDocument()
     expect(screen.getByLabelText('Confirm Password')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Signup' })).toBeInTheDocument()

@@ -202,7 +202,7 @@ function Dashboard() {
           message.toLowerCase().includes('unauthorized') ||
           message.toLowerCase().includes('session expired')
         ) {
-          navigate('/login', { replace: true })
+          void navigate('/login', { replace: true })
         }
       } finally {
         if (isActive) {
@@ -211,7 +211,7 @@ function Dashboard() {
       }
     }
 
-    loadDashboard()
+    void loadDashboard()
 
     return () => {
       isActive = false
@@ -247,14 +247,19 @@ function Dashboard() {
             ? notes.filter((note) => note.deleted)
             : sortedNotes
 
-  const loadMoreNotes = async () => {
-    if (isLoadingMoreNotes || !hasMoreNotes) return
-
+  const loadNotesPage = async (
+    fetchPage: (page: number) => Promise<Note[]>,
+    nextPage: number,
+    setPage: (page: number) => void,
+    setHasMore: (value: boolean) => void,
+    setError: (message: string) => void,
+    setLoading: (value: boolean) => void,
+    errorMessage: string
+  ) => {
     try {
-      setIsLoadingMoreNotes(true)
+      setLoading(true)
 
-      const nextPage = notesPage + 1
-      const nextNotes = await getNotes(nextPage)
+      const nextNotes = await fetchPage(nextPage)
 
       setNotes((current) => {
         const existingIds = new Set(current.map((note) => note.id))
@@ -265,106 +270,76 @@ function Dashboard() {
         ]
       })
 
-      setNotesPage(nextPage)
-      setHasMoreNotes(nextNotes.length === NOTES_PER_PAGE)
-      setNotesError('')
+      setPage(nextPage)
+      setHasMore(nextNotes.length === NOTES_PER_PAGE)
+      setError('')
     } catch (error) {
-      setNotesError(
-        error instanceof Error ? error.message : 'Unable to load more notes.'
+      setError(
+        error instanceof Error ? error.message : errorMessage
       )
     } finally {
-      setIsLoadingMoreNotes(false)
+      setLoading(false)
     }
+  }
+
+  const loadMoreNotes = async () => {
+    if (isLoadingMoreNotes || !hasMoreNotes) return
+
+    await loadNotesPage(
+      getNotes,
+      notesPage + 1,
+      setNotesPage,
+      setHasMoreNotes,
+      setNotesError,
+      setIsLoadingMoreNotes,
+      'Unable to load more notes.'
+    )
   }
 
   const loadMoreTrash = async () => {
     if (isLoadingMoreTrash || !hasMoreTrash) return
 
-    try {
-      setIsLoadingMoreTrash(true)
-
-      const nextPage = trashPage + 1
-      const nextNotes = await getTrashNotes(nextPage)
-
-      setNotes((current) => {
-        const existingIds = new Set(current.map((note) => note.id))
-
-        return [
-          ...current,
-          ...nextNotes.filter((note) => !existingIds.has(note.id)),
-        ]
-      })
-
-      setTrashPage(nextPage)
-      setHasMoreTrash(nextNotes.length === NOTES_PER_PAGE)
-      setTrashError('')
-    } catch (error) {
-      setTrashError(
-        error instanceof Error ? error.message : 'Unable to load more trash.'
-      )
-    } finally {
-      setIsLoadingMoreTrash(false)
-    }
+    await loadNotesPage(
+      getTrashNotes,
+      trashPage + 1,
+      setTrashPage,
+      setHasMoreTrash,
+      setTrashError,
+      setIsLoadingMoreTrash,
+      'Unable to load more trash.'
+    )
   }
 
   const retryNotes = async () => {
     if (isLoadingMoreNotes) return
 
-    try {
-      setIsLoadingMoreNotes(true)
+    const nextPage = hasMoreNotes ? notesPage + 1 : 1
 
-      const nextPage = hasMoreNotes ? notesPage + 1 : 1
-      const nextNotes = await getNotes(nextPage)
-
-      setNotes((current) => {
-        const existingIds = new Set(current.map((note) => note.id))
-
-        return [
-          ...current,
-          ...nextNotes.filter((note) => !existingIds.has(note.id)),
-        ]
-      })
-
-      setNotesPage(nextPage)
-      setHasMoreNotes(nextNotes.length === NOTES_PER_PAGE)
-      setNotesError('')
-    } catch (error) {
-      setNotesError(
-        error instanceof Error ? error.message : 'Unable to load notes.'
-      )
-    } finally {
-      setIsLoadingMoreNotes(false)
-    }
+    await loadNotesPage(
+      getNotes,
+      nextPage,
+      setNotesPage,
+      setHasMoreNotes,
+      setNotesError,
+      setIsLoadingMoreNotes,
+      'Unable to load notes.'
+    )
   }
 
   const retryTrash = async () => {
     if (isLoadingMoreTrash) return
 
-    try {
-      setIsLoadingMoreTrash(true)
+    const nextPage = hasMoreTrash ? trashPage + 1 : 1
 
-      const nextPage = hasMoreTrash ? trashPage + 1 : 1
-      const nextNotes = await getTrashNotes(nextPage)
-
-      setNotes((current) => {
-        const existingIds = new Set(current.map((note) => note.id))
-
-        return [
-          ...current,
-          ...nextNotes.filter((note) => !existingIds.has(note.id)),
-        ]
-      })
-
-      setTrashPage(nextPage)
-      setHasMoreTrash(nextNotes.length === NOTES_PER_PAGE)
-      setTrashError('')
-    } catch (error) {
-      setTrashError(
-        error instanceof Error ? error.message : 'Unable to load trash.'
-      )
-    } finally {
-      setIsLoadingMoreTrash(false)
-    }
+    await loadNotesPage(
+      getTrashNotes,
+      nextPage,
+      setTrashPage,
+      setHasMoreTrash,
+      setTrashError,
+      setIsLoadingMoreTrash,
+      'Unable to load trash.'
+    )
   }
 
   const toggleFavourite = async (id: number) => {
@@ -524,7 +499,7 @@ function Dashboard() {
     } finally {
       sessionStorage.removeItem('activeView')
       setProfileMenuOpen(false)
-      navigate('/login', { replace: true })
+      void navigate('/login', { replace: true })
     }
   }
 
@@ -960,7 +935,7 @@ function Dashboard() {
                                       type="button"
                                       onClick={() => {
                                         setOpenMenu(null)
-                                        navigate('/create-note', {
+                                        void navigate('/create-note', {
                                           state: { note },
                                         })
                                       }}

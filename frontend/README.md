@@ -1,15 +1,31 @@
-# Notes App
+# Paperly Frontend
 
-A web-based application for creating and managing personal notes.
+Paperly is a web-based notes application that allows users to create, organize, edit, and manage their personal notes.
 
-## Implemented Features
+## Features
 
-- User login page
-- User signup page
+### Authentication
+- User signup and login
 - Password visibility toggle
-- Login API integration
-- Redirect to dashboard after successful login
-- Temporary dashboard page for testing login redirection
+- Protected routes for authenticated users
+- Automatic redirection after successful login
+
+### Notes Management
+- Create, edit, and delete notes
+- Rich text note editor with formatting options
+- Custom note tags
+- Multiple note colors and paper styles
+- Mark notes as favourites or pinned
+- Move notes to Trash
+- Restore or permanently delete trashed notes
+- Pagination for active and trashed notes
+
+### User Interface
+- Dashboard with recent notes
+- Dedicated views for all notes, favourites, pinned notes, and Trash
+- Light and dark themes
+- User profile page
+- Responsive interface
 
 ## Technologies Used
 
@@ -18,14 +34,54 @@ A web-based application for creating and managing personal notes.
 - React Router
 - CSS
 - Lucide React
+- Jest
+- React Testing Library
 
 ## Setup
 
-1. Open the `frontend` folder.
-2. Install the required dependencies:
+1. Open the `frontend` folder in your terminal.
+2. Install the dependencies:
 
-   `npm install`
+   ```bash
+   npm install
+   ```
 
 3. Start the development server:
 
-   `npm run dev`
+   ```bash
+   npm run dev
+   ```
+
+4. Open the local URL displayed in the terminal (usually `http://localhost:5173`).
+
+## Build
+
+Build the frontend application:
+
+```bash
+npm run build
+```
+
+The production-ready files are generated in the `dist` directory.
+
+## Testing
+
+Run the frontend tests:
+
+```bash
+npm test
+```
+
+Generate a test coverage report:
+
+```bash
+npm test -- --coverage
+```
+
+## Linting
+
+Check the frontend code for linting issues:
+
+```bash
+npm run lint
+```

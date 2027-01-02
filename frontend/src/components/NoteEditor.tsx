@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { RefObject } from 'react'
+import type { RefObject, ReactNode } from 'react'
 import {
   Bold,
   Italic,
@@ -15,6 +15,64 @@ import {
 } from 'lucide-react'
 
 type ToolbarMenu = 'heading' | 'font' | 'size' | 'highlight' | null
+
+type DropdownOption = {
+  label: string
+  value: string
+}
+
+type ToolbarDropdownProps = {
+  title: string
+  icon: ReactNode
+  isOpen: boolean
+  disabled: boolean
+  options: DropdownOption[]
+  onToggle: () => void
+  onSelect: (value: string) => void
+}
+
+function ToolbarDropdown({
+  title,
+  icon,
+  isOpen,
+  disabled,
+  options,
+  onToggle,
+  onSelect,
+}: ToolbarDropdownProps) {
+  return (
+    <div className="toolbar-dropdown-wrap">
+      <button
+        type="button"
+        className="toolbar-icon-button"
+        title={title}
+        aria-label={title}
+        aria-expanded={isOpen}
+        disabled={disabled}
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={onToggle}
+      >
+        {icon}
+      </button>
+
+      {isOpen && (
+        <div className="toolbar-dropdown">
+          {options.map((item) => (
+            <button
+              type="button"
+              key={item.value}
+              disabled={disabled}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => onSelect(item.value)}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
 
 type NoteEditorProps = {
   editorRef: RefObject<HTMLDivElement | null>
@@ -224,121 +282,60 @@ function NoteEditor({
     <div
       className={`note-editor paper-${paperColour} theme-${paperStyle.toLowerCase()}`}
     >
-      <div
-        className="editor-toolbar"
-        onMouseDown={saveSelection}
-      >
-        <div className="toolbar-dropdown-wrap">
-          <button
-            type="button"
-            className="toolbar-icon-button"
-            title="Heading"
-            aria-label="Heading"
-            aria-expanded={openMenu === 'heading'}
-            disabled={disabled}
-            onMouseDown={(event) => event.preventDefault()}
-            onClick={() => toggleMenu('heading')}
-          >
-            <span className="toolbar-letter-icon">H</span>
-          </button>
+      <div className="editor-toolbar">
+        <ToolbarDropdown
+          title="Heading"
+          icon={<span className="toolbar-letter-icon">H</span>}
+          isOpen={openMenu === 'heading'}
+          disabled={disabled}
+          options={[
+            { label: 'Normal', value: 'P' },
+            { label: 'Heading 1', value: 'H1' },
+            { label: 'Heading 2', value: 'H2' },
+            { label: 'Heading 3', value: 'H3' },
+          ]}
+          onToggle={() => toggleMenu('heading')}
+          onSelect={(value) => {
+            runFormat('formatBlock', value)
+            setOpenMenu(null)
+          }}
+        />
 
-          {openMenu === 'heading' && (
-            <div className="toolbar-dropdown">
-              {[
-                { label: 'Normal', value: 'P' },
-                { label: 'Heading 1', value: 'H1' },
-                { label: 'Heading 2', value: 'H2' },
-                { label: 'Heading 3', value: 'H3' },
-              ].map((item) => (
-                <button
-                  type="button"
-                  key={item.value}
-                  disabled={disabled}
-                  onMouseDown={(event) => event.preventDefault()}
-                  onClick={() => {
-                    runFormat('formatBlock', item.value)
-                    setOpenMenu(null)
-                  }}
-                >
-                  {item.label}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
+        <ToolbarDropdown
+          title="Font"
+          icon={<span className="toolbar-letter-icon">T</span>}
+          isOpen={openMenu === 'font'}
+          disabled={disabled}
+          options={[
+            { label: 'Arial', value: 'Arial' },
+            { label: 'Georgia', value: 'Georgia' },
+            { label: 'Times New Roman', value: 'Times New Roman' },
+            { label: 'Monospace', value: 'Courier New' },
+          ]}
+          onToggle={() => toggleMenu('font')}
+          onSelect={(value) => {
+            applyTextStyle({ fontFamily: value })
+            setOpenMenu(null)
+          }}
+        />
 
-        <div className="toolbar-dropdown-wrap">
-          <button
-            type="button"
-            className="toolbar-icon-button"
-            title="Font"
-            aria-label="Font"
-            aria-expanded={openMenu === 'font'}
-            disabled={disabled}
-            onMouseDown={(event) => event.preventDefault()}
-            onClick={() => toggleMenu('font')}
-          >
-            <span className="toolbar-letter-icon">T</span>
-          </button>
-
-          {openMenu === 'font' && (
-            <div className="toolbar-dropdown">
-              {[
-                { label: 'Arial', value: 'Arial' },
-                { label: 'Georgia', value: 'Georgia' },
-                { label: 'Times New Roman', value: 'Times New Roman' },
-                { label: 'Monospace', value: 'Courier New' },
-              ].map((item) => (
-                <button
-                  type="button"
-                  key={item.value}
-                  disabled={disabled}
-                  onMouseDown={(event) => event.preventDefault()}
-                  onClick={() => {
-                    applyTextStyle({ fontFamily: item.value })
-                    setOpenMenu(null)
-                  }}
-                >
-                  {item.label}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-
-        <div className="toolbar-dropdown-wrap">
-          <button
-            type="button"
-            className="toolbar-icon-button"
-            title="Font Size"
-            aria-label="Font Size"
-            aria-expanded={openMenu === 'size'}
-            disabled={disabled}
-            onMouseDown={(event) => event.preventDefault()}
-            onClick={() => toggleMenu('size')}
-          >
-            <span className="toolbar-letter-icon">A↕</span>
-          </button>
-
-          {openMenu === 'size' && (
-            <div className="toolbar-dropdown">
-              {['12px', '14px', '18px', '24px'].map((size) => (
-                <button
-                  type="button"
-                  key={size}
-                  disabled={disabled}
-                  onMouseDown={(event) => event.preventDefault()}
-                  onClick={() => {
-                    applyTextStyle({ fontSize: size })
-                    setOpenMenu(null)
-                  }}
-                >
-                  {size.replace('px', '')}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
+        <ToolbarDropdown
+          title="Font Size"
+          icon={<span className="toolbar-letter-icon">A↕</span>}
+          isOpen={openMenu === 'size'}
+          disabled={disabled}
+          options={[
+            { label: '12', value: '12px' },
+            { label: '14', value: '14px' },
+            { label: '18', value: '18px' },
+            { label: '24', value: '24px' },
+          ]}
+          onToggle={() => toggleMenu('size')}
+          onSelect={(value) => {
+            applyTextStyle({ fontSize: value })
+            setOpenMenu(null)
+          }}
+        />
 
         <span className="toolbar-divider" />
 
@@ -400,50 +397,29 @@ function NoteEditor({
           />
         </label>
 
-        <div className="toolbar-dropdown-wrap">
-          <button
-            type="button"
-            className="toolbar-icon-button"
-            title="Highlight"
-            aria-label="Highlight"
-            aria-expanded={openMenu === 'highlight'}
-            disabled={disabled}
-            onMouseDown={(event) => event.preventDefault()}
-            onClick={() => toggleMenu('highlight')}
-          >
-            <Highlighter size={17} />
-          </button>
+        <ToolbarDropdown
+          title="Highlight"
+          icon={<Highlighter size={17} />}
+          isOpen={openMenu === 'highlight'}
+          disabled={disabled}
+          options={[
+            { label: 'Yellow', value: '#fff29a' },
+            { label: 'Green', value: '#bcecc5' },
+            { label: 'Pink', value: '#f8c9d8' },
+            { label: 'Blue', value: '#c6e2ff' },
+            { label: 'No Highlight', value: 'none' },
+          ]}
+          onToggle={() => toggleMenu('highlight')}
+          onSelect={(value) => {
+            if (value === 'none') {
+              removeHighlight()
+            } else {
+              applyHighlight(value)
+            }
 
-          {openMenu === 'highlight' && (
-            <div className="toolbar-dropdown">
-              {[
-                { label: 'Yellow', value: '#fff29a' },
-                { label: 'Green', value: '#bcecc5' },
-                { label: 'Pink', value: '#f8c9d8' },
-                { label: 'Blue', value: '#c6e2ff' },
-                { label: 'No Highlight', value: 'none' },
-              ].map((item) => (
-                <button
-                  type="button"
-                  key={item.value}
-                  disabled={disabled}
-                  onMouseDown={(event) => event.preventDefault()}
-                  onClick={() => {
-                    if (item.value === 'none') {
-                      removeHighlight()
-                    } else {
-                      applyHighlight(item.value)
-                    }
-
-                    setOpenMenu(null)
-                  }}
-                >
-                  {item.label}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
+            setOpenMenu(null)
+          }}
+        />
 
         <span className="toolbar-divider" />
 
@@ -509,6 +485,9 @@ function NoteEditor({
         ref={editorRef}
         className="note-writing-area"
         contentEditable={!disabled}
+        role="textbox"
+        aria-multiline="true"
+        tabIndex={0}
         suppressContentEditableWarning
         data-placeholder="Start writing your note..."
         onMouseUp={saveSelection}

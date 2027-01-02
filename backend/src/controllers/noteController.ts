@@ -73,6 +73,38 @@ const isValidNote = (body: NoteBody) =>
   typeof body.paperStyle === 'string' &&
   Array.from(body.paperStyle.trim()).length <= 50
 
+const getPage = (req: Request) => {
+  const page = req.query.page === undefined ? 1 : Number(req.query.page)
+
+  return Number.isSafeInteger(page) && page > 0 ? page : null
+}
+
+const getNoteId = (req: Request<NoteParams>, res: Response) => {
+  const noteId = Number(req.params.id)
+
+  if (!isValidNoteId(noteId)) {
+    res.status(400).json({ message: 'Invalid note ID.' })
+    return null
+  }
+
+  return noteId
+}
+
+const handleUpdateResult = (
+  res: Response<MessageResponse>,
+  result: { affectedRows: number; noteFound: boolean },
+) => {
+  if (result.affectedRows > 0) return false
+
+  if (!result.noteFound) {
+    res.status(404).json({ message: 'Note not found.' })
+  } else {
+    res.status(409).json({ message: VERSION_ERROR })
+  }
+
+  return true
+}
+
 const handleError = (res: Response, error: unknown) => {
   const errorCode = (error as { code?: string })?.code
 
@@ -125,10 +157,9 @@ export const createNote = async (
 
 export const getNotes = async (req: Request, res: Response) => {
   try {
-    const page =
-      req.query.page === undefined ? 1 : Number(req.query.page)
+    const page = getPage(req)
 
-    if (!Number.isSafeInteger(page) || page < 1) {
+    if (page === null) {
       return res.status(400).json({
         message: 'Invalid page number.',
       })
@@ -144,10 +175,9 @@ export const getNotes = async (req: Request, res: Response) => {
 
 export const getTrashNotes = async (req: Request, res: Response) => {
   try {
-    const page =
-      req.query.page === undefined ? 1 : Number(req.query.page)
+    const page = getPage(req)
 
-    if (!Number.isSafeInteger(page) || page < 1) {
+    if (page === null) {
       return res.status(400).json({
         message: 'Invalid page number.',
       })
@@ -166,13 +196,8 @@ export const updateNote = async (
   res: Response<MessageResponse>,
 ) => {
   try {
-    const noteId = Number(req.params.id)
-
-    if (!isValidNoteId(noteId)) {
-      return res.status(400).json({
-        message: 'Invalid note ID.',
-      })
-    }
+    const noteId = getNoteId(req, res)
+    if (noteId === null) return
 
     if (
       !req.body ||
@@ -206,15 +231,7 @@ export const updateNote = async (
       version,
     )
 
-    if (result.affectedRows === 0) {
-      if (!result.noteFound) {
-        return res.status(404).json({
-          message: 'Note not found.',
-        })
-      }
-
-      return res.status(409).json({ message: VERSION_ERROR })
-    }
+    if (handleUpdateResult(res, result)) return
 
     logger.info({ userId: req.userId, noteId }, 'Note updated successfully')
 
@@ -231,13 +248,8 @@ export const toggleFavourite = async (
   res: Response<MessageResponse>,
 ) => {
   try {
-    const noteId = Number(req.params.id)
-
-    if (!isValidNoteId(noteId)) {
-      return res.status(400).json({
-        message: 'Invalid note ID.',
-      })
-    }
+    const noteId = getNoteId(req, res)
+    if (noteId === null) return
 
     if (
       !req.body ||
@@ -258,15 +270,7 @@ export const toggleFavourite = async (
       version,
     )
 
-    if (result.affectedRows === 0) {
-      if (!result.noteFound) {
-        return res.status(404).json({
-          message: 'Note not found.',
-        })
-      }
-
-      return res.status(409).json({ message: VERSION_ERROR })
-    }
+    if (handleUpdateResult(res, result)) return
 
     logger.info(
       { userId: req.userId, noteId },
@@ -286,13 +290,8 @@ export const togglePin = async (
   res: Response<MessageResponse>,
 ) => {
   try {
-    const noteId = Number(req.params.id)
-
-    if (!isValidNoteId(noteId)) {
-      return res.status(400).json({
-        message: 'Invalid note ID.',
-      })
-    }
+    const noteId = getNoteId(req, res)
+    if (noteId === null) return
 
     if (
       !req.body ||
@@ -313,15 +312,7 @@ export const togglePin = async (
       version,
     )
 
-    if (result.affectedRows === 0) {
-      if (!result.noteFound) {
-        return res.status(404).json({
-          message: 'Note not found.',
-        })
-      }
-
-      return res.status(409).json({ message: VERSION_ERROR })
-    }
+    if (handleUpdateResult(res, result)) return
 
     logger.info(
       { userId: req.userId, noteId },
@@ -341,13 +332,8 @@ export const deleteNote = async (
   res: Response<DeleteNoteResponse | MessageResponse>,
 ) => {
   try {
-    const noteId = Number(req.params.id)
-
-    if (!isValidNoteId(noteId)) {
-      return res.status(400).json({
-        message: 'Invalid note ID.',
-      })
-    }
+    const noteId = getNoteId(req, res)
+    if (noteId === null) return
 
     if (!req.body || !isValidVersion(req.body.version)) {
       return res.status(400).json({
@@ -363,15 +349,7 @@ export const deleteNote = async (
       version,
     )
 
-    if (result.affectedRows === 0) {
-      if (!result.noteFound) {
-        return res.status(404).json({
-          message: 'Note not found.',
-        })
-      }
-
-      return res.status(409).json({ message: VERSION_ERROR })
-    }
+    if (handleUpdateResult(res, result)) return
 
     logger.info({ userId: req.userId, noteId }, 'Note moved to trash')
 
@@ -389,13 +367,8 @@ export const restoreNote = async (
   res: Response<MessageResponse>,
 ) => {
   try {
-    const noteId = Number(req.params.id)
-
-    if (!isValidNoteId(noteId)) {
-      return res.status(400).json({
-        message: 'Invalid note ID.',
-      })
-    }
+    const noteId = getNoteId(req, res)
+    if (noteId === null) return
 
     if (!req.body || !isValidTrashToken(req.body.trashToken)) {
       return res.status(400).json({
@@ -432,13 +405,8 @@ export const permanentlyDeleteNote = async (
   res: Response<MessageResponse>,
 ) => {
   try {
-    const noteId = Number(req.params.id)
-
-    if (!isValidNoteId(noteId)) {
-      return res.status(400).json({
-        message: 'Invalid note ID.',
-      })
-    }
+    const noteId = getNoteId(req, res)
+    if (noteId === null) return
 
     if (!req.body || !isValidTrashToken(req.body.trashToken)) {
       return res.status(400).json({

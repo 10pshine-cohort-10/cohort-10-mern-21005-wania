@@ -10,6 +10,7 @@ import logger from './config/logger'
 import errorHandler from './middleware/errorHandler'
 
 const app = express()
+app.disable('x-powered-by')
 const PORT = Number(process.env.PORT) || 5000
 
 app.use(requestLogger)
@@ -43,4 +44,4 @@ const startServer = async () => {
 
 app.use(errorHandler)
 
-startServer()
+void startServer()

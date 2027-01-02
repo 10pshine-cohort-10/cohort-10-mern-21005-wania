@@ -1,3 +1,6 @@
+import { beforeEach, describe, expect, jest, test } from '@jest/globals'
+import '@testing-library/jest-dom/jest-globals'
+
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 
@@ -63,22 +66,37 @@ describe('Dashboard Page', () => {
     jest.clearAllMocks()
     sessionStorage.clear()
 
-    ;(getCurrentUser as jest.Mock).mockResolvedValue({
+    jest.mocked(getCurrentUser).mockResolvedValue({
       id: 1,
       name: 'Test User',
       email: 'test@example.com',
     })
 
-    ;(getNotes as jest.Mock).mockResolvedValue([testNote])
-    ;(getTrashNotes as jest.Mock).mockResolvedValue([])
-    ;(logoutUser as jest.Mock).mockResolvedValue(undefined)
-    ;(toggleFavourite as jest.Mock).mockResolvedValue(undefined)
-    ;(togglePin as jest.Mock).mockResolvedValue(undefined)
-    ;(deleteNote as jest.Mock).mockResolvedValue({
+    jest.mocked(getNotes).mockResolvedValue([testNote])
+    jest.mocked(getTrashNotes).mockResolvedValue([])
+
+    jest.mocked(logoutUser).mockResolvedValue(undefined)
+
+    jest.mocked(toggleFavourite).mockResolvedValue({
+      message: 'Favourite updated successfully.',
+    })
+
+    jest.mocked(togglePin).mockResolvedValue({
+      message: 'Pin updated successfully.',
+    })
+
+    jest.mocked(deleteNote).mockResolvedValue({
+      message: 'Note moved to trash.',
       trashToken: 'new-trash-token',
     })
-    ;(restoreNote as jest.Mock).mockResolvedValue(undefined)
-    ;(permanentlyDeleteNote as jest.Mock).mockResolvedValue(undefined)
+
+    jest.mocked(restoreNote).mockResolvedValue({
+      message: 'Note restored successfully.',
+    })
+
+    jest.mocked(permanentlyDeleteNote).mockResolvedValue({
+      message: 'Note permanently deleted.',
+    })
   })
 
   const renderDashboard = () =>
@@ -86,10 +104,7 @@ describe('Dashboard Page', () => {
       <MemoryRouter initialEntries={['/dashboard']}>
         <Routes>
           <Route path="/dashboard" element={<Dashboard />} />
-          <Route
-            path="/login"
-            element={<div>Login page</div>}
-          />
+          <Route path="/login" element={<div>Login page</div>} />
           <Route
             path="/create-note"
             element={<div>Create Note page</div>}
@@ -99,7 +114,7 @@ describe('Dashboard Page', () => {
     )
 
   test('should display the loading message', () => {
-    ;(getCurrentUser as jest.Mock).mockReturnValue(
+    jest.mocked(getCurrentUser).mockReturnValue(
       new Promise(() => {}),
     )
 
@@ -236,7 +251,7 @@ describe('Dashboard Page', () => {
   })
 
   test('should restore a deleted note', async () => {
-    ;(getTrashNotes as jest.Mock).mockResolvedValue([trashedNote])
+    jest.mocked(getTrashNotes).mockResolvedValue([trashedNote])
 
     renderDashboard()
 
@@ -265,7 +280,7 @@ describe('Dashboard Page', () => {
   })
 
   test('should permanently delete a note', async () => {
-    ;(getTrashNotes as jest.Mock).mockResolvedValue([trashedNote])
+    jest.mocked(getTrashNotes).mockResolvedValue([trashedNote])
 
     renderDashboard()
 
@@ -322,7 +337,7 @@ describe('Dashboard Page', () => {
   })
 
   test('should display the empty dashboard guide when there are no notes', async () => {
-    ;(getNotes as jest.Mock).mockResolvedValue([])
+    jest.mocked(getNotes).mockResolvedValue([])
 
     renderDashboard()
 
@@ -336,7 +351,7 @@ describe('Dashboard Page', () => {
   })
 
   test('should display an error when notes fail to load', async () => {
-    ;(getNotes as jest.Mock).mockRejectedValue(
+    jest.mocked(getNotes).mockRejectedValue(
       new Error('Unable to load notes'),
     )
 
@@ -347,5 +362,92 @@ describe('Dashboard Page', () => {
         'Unable to load notes',
       )
     })
+  })
+
+  test('should load more notes when Load More is clicked', async () => {
+    const firstPage: Note[] = []
+
+    for (let i = 1; i <= 20; i++) {
+      firstPage.push({
+        ...testNote,
+        id: i,
+        title: `Note ${i}`,
+      })
+    }
+
+    const secondPage = {
+      ...testNote,
+      id: 21,
+      title: 'Note 21',
+    }
+
+    jest.mocked(getNotes)
+      .mockResolvedValueOnce(firstPage)
+      .mockResolvedValueOnce([secondPage])
+
+    renderDashboard()
+
+    await screen.findByText('Note 1')
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'All Notes' }),
+    )
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Load More' }),
+    )
+
+    expect(await screen.findByText('Note 21')).toBeInTheDocument()
+    expect(getNotes).toHaveBeenCalledWith(2)
+  })
+
+  test('should retry loading notes after a failure', async () => {
+    jest.mocked(getNotes)
+      .mockRejectedValueOnce(new Error('Unable to load notes'))
+      .mockResolvedValueOnce([testNote])
+
+    renderDashboard()
+
+    expect(
+      await screen.findByText('Unable to load notes'),
+    ).toBeInTheDocument()
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Retry' }),
+    )
+
+    expect(
+      await screen.findByText('My study notes'),
+    ).toBeInTheDocument()
+
+    expect(getNotes).toHaveBeenCalledWith(1)
+  })
+
+  test('should retry loading trash after a failure', async () => {
+    jest.mocked(getTrashNotes)
+      .mockRejectedValueOnce(new Error('Unable to load trash'))
+      .mockResolvedValueOnce([trashedNote])
+
+    renderDashboard()
+
+    await screen.findByText('My study notes')
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Trash' }),
+    )
+
+    expect(
+      await screen.findByText('Unable to load trash'),
+    ).toBeInTheDocument()
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Retry' }),
+    )
+
+    expect(
+      await screen.findByText('Deleted note'),
+    ).toBeInTheDocument()
+
+    expect(getTrashNotes).toHaveBeenCalledWith(1)
   })
 })

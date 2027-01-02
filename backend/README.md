@@ -165,18 +165,24 @@ The tests cover:
 
 - Authentication controllers, middleware, and services.
 - Note controllers and services.
-- Note API error handling.
+- Server setup and API error handling.
 
-To run the backend tests:
+Run the backend tests:
 
 ```bash
 npm test
 ```
 
-To build the backend and check for TypeScript errors:
+Check TypeScript types in the backend source and tests:
 
 ```bash
-npm run build
+npm run test:types
+```
+
+Generate a test coverage report:
+
+```bash
+npm run test:coverage
 ```
 
 ## API Endpoints

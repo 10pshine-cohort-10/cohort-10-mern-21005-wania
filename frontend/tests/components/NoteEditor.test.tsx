@@ -1,8 +1,11 @@
+import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals'
+import '@testing-library/jest-dom/jest-globals'
+
 import { useRef } from 'react'
 import { fireEvent, render, screen } from '@testing-library/react'
 import NoteEditor from '../../src/components/NoteEditor'
 
-function renderEditor() {
+function renderEditor(disabled = false) {
   function TestEditor() {
     const editorRef = useRef<HTMLDivElement>(null)
 
@@ -11,7 +14,7 @@ function renderEditor() {
         editorRef={editorRef}
         paperColour="blue"
         paperStyle="Plain"
-        disabled={false}
+        disabled={disabled}
       />
     )
   }
@@ -312,6 +315,30 @@ describe('NoteEditor Component', () => {
       false,
       'transparent'
     )
+
+    expect(document.execCommand).toHaveBeenCalledWith(
+      'backColor',
+      false,
+      'transparent'
+    )
+  })
+
+  test('should use backColor when highlighting is not supported', () => {
+    document.execCommand = jest.fn(
+      (command: string) => command !== 'hiliteColor'
+    )
+
+    renderEditor()
+    selectEditorText()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Highlight' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Yellow' }))
+
+    expect(document.execCommand).toHaveBeenCalledWith(
+      'backColor',
+      false,
+      '#fff29a'
+    )
   })
 
   test('should apply bullet list formatting', () => {
@@ -372,5 +399,17 @@ describe('NoteEditor Component', () => {
       false,
       undefined
     )
+  })
+
+  test('should disable the toolbar when the editor is disabled', () => {
+    renderEditor(true)
+
+    expect(
+      screen.getByRole('button', { name: 'Bold' }),
+    ).toBeDisabled()
+
+    expect(
+      screen.getByRole('button', { name: 'Heading' }),
+    ).toBeDisabled()
   })
 })

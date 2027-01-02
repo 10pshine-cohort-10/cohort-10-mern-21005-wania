@@ -85,7 +85,7 @@ function CreateNote() {
   const editorRef = useRef<HTMLDivElement>(null)
   const isSaving = useRef(false)
   const isMounted = useRef(true)
-  const navigationTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const navigationTimer = useRef<number | null>(null)
   const addTagButtonRef = useRef<HTMLButtonElement>(null)
   const tagPopupRef = useRef<HTMLDivElement>(null)
   const wasTagPopupOpen = useRef(false)
@@ -186,7 +186,7 @@ function CreateNote() {
       }
     }
 
-    loadCustomTags()
+    void loadCustomTags()
 
     return () => {
       isActive = false
@@ -364,7 +364,7 @@ function CreateNote() {
 
       navigationTimer.current = window.setTimeout(() => {
         if (isMounted.current) {
-          navigate('/dashboard')
+          void navigate('/dashboard')
         }
       }, 500)
     } catch (error) {
