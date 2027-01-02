@@ -364,6 +364,37 @@ describe('Dashboard Page', () => {
     })
   })
 
+  test('should redirect to login when the session expires', async () => {
+    jest.mocked(getCurrentUser).mockRejectedValue(
+      new Error('Session expired'),
+    )
+
+    renderDashboard()
+
+    expect(
+      await screen.findByText('Login page'),
+    ).toBeInTheDocument()
+  })
+
+  test('should display fallback errors when notes and trash fail with non-Error values', async () => {
+    jest.mocked(getNotes).mockRejectedValue('Notes request failed')
+    jest.mocked(getTrashNotes).mockRejectedValue('Trash request failed')
+
+    renderDashboard()
+
+    expect(
+      await screen.findByText('Unable to load notes.'),
+    ).toBeInTheDocument()
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Trash' }),
+    )
+
+    expect(
+      await screen.findByText('Unable to load trash.'),
+    ).toBeInTheDocument()
+  })
+
   test('should load more notes when Load More is clicked', async () => {
     const firstPage: Note[] = []
 
@@ -449,5 +480,247 @@ describe('Dashboard Page', () => {
     ).toBeInTheDocument()
 
     expect(getTrashNotes).toHaveBeenCalledWith(1)
+  })
+
+  test('should display an error when loading more notes fails', async () => {
+    const firstPage: Note[] = []
+
+    for (let i = 1; i <= 20; i++) {
+      firstPage.push({
+        ...testNote,
+        id: i,
+        title: `Note ${i}`,
+      })
+    }
+
+    jest.mocked(getNotes)
+      .mockResolvedValueOnce(firstPage)
+      .mockRejectedValueOnce(new Error('Unable to load more notes'))
+
+    renderDashboard()
+
+    await screen.findByText('Note 1')
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'All Notes' }),
+    )
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Load More' }),
+    )
+
+    expect(
+      await screen.findByText('Unable to load more notes'),
+    ).toBeInTheDocument()
+  })
+
+  test('should display an error when loading more trash fails', async () => {
+    const firstPage: Note[] = []
+
+    for (let i = 1; i <= 20; i++) {
+      firstPage.push({
+        ...trashedNote,
+        id: i,
+        title: `Deleted note ${i}`,
+      })
+    }
+
+    jest.mocked(getTrashNotes)
+      .mockResolvedValueOnce(firstPage)
+      .mockRejectedValueOnce(new Error('Unable to load more trash'))
+
+    renderDashboard()
+
+    await screen.findByText('My study notes')
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Trash' }),
+    )
+
+    await screen.findByText('Deleted note 1')
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Load More' }),
+    )
+
+    expect(
+      await screen.findByText('Unable to load more trash'),
+    ).toBeInTheDocument()
+  })
+
+  test('should display an error when favourite update fails', async () => {
+    jest.mocked(toggleFavourite).mockRejectedValue(
+      new Error('Unable to update favourite'),
+    )
+
+    renderDashboard()
+
+    await screen.findByText('My study notes')
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Toggle favourite' }),
+    )
+
+    expect(
+      await screen.findByRole('alert'),
+    ).toHaveTextContent('Unable to update favourite')
+  })
+
+  test('should display an error when pin update fails', async () => {
+    jest.mocked(togglePin).mockRejectedValue(
+      new Error('Unable to update pin'),
+    )
+
+    renderDashboard()
+
+    await screen.findByText('My study notes')
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Pin or unpin note' }),
+    )
+
+    expect(
+      await screen.findByRole('alert'),
+    ).toHaveTextContent('Unable to update pin')
+  })
+
+  test('should display an error when deleting a note fails', async () => {
+    jest.mocked(deleteNote).mockRejectedValue(
+      new Error('Unable to delete note'),
+    )
+
+    renderDashboard()
+
+    await screen.findByText('My study notes')
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'More options' }),
+    )
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Delete' }),
+    )
+
+    expect(
+      await screen.findByRole('alert'),
+    ).toHaveTextContent('Unable to delete note')
+  })
+
+  test('should display an error when restoring a note fails', async () => {
+    jest.mocked(getTrashNotes).mockResolvedValue([trashedNote])
+
+    jest.mocked(restoreNote).mockRejectedValue(
+      new Error('Unable to restore note'),
+    )
+
+    renderDashboard()
+
+    await screen.findByText('My study notes')
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Trash' }),
+    )
+
+    fireEvent.click(
+      screen.getAllByRole('button', { name: 'More options' })[0],
+    )
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Restore' }),
+    )
+
+    expect(
+      await screen.findByRole('alert'),
+    ).toHaveTextContent('Unable to restore note')
+  })
+
+  test('should display an error when permanent deletion fails', async () => {
+    jest.mocked(getTrashNotes).mockResolvedValue([trashedNote])
+
+    jest.mocked(permanentlyDeleteNote).mockRejectedValue(
+      new Error('Unable to permanently delete note'),
+    )
+
+    renderDashboard()
+
+    await screen.findByText('My study notes')
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Trash' }),
+    )
+
+    fireEvent.click(
+      screen.getAllByRole('button', { name: 'More options' })[0],
+    )
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Delete permanently' }),
+    )
+
+    expect(
+      await screen.findByRole('alert'),
+    ).toHaveTextContent('Unable to permanently delete note')
+  })
+
+  test('should display an error when a deleted note has no trash token', async () => {
+    const noteWithoutToken = {
+      ...trashedNote,
+      trashToken: null,
+    }
+
+    jest.mocked(getTrashNotes).mockResolvedValue([noteWithoutToken])
+
+    renderDashboard()
+
+    await screen.findByText('My study notes')
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Trash' }),
+    )
+
+    fireEvent.click(
+      screen.getAllByRole('button', { name: 'More options' })[0],
+    )
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Restore' }),
+    )
+
+    expect(
+      await screen.findByRole('alert'),
+    ).toHaveTextContent('Trash token is missing')
+
+    expect(restoreNote).not.toHaveBeenCalled()
+  })
+
+  test('should display an error when permanent deletion has no trash token', async () => {
+    const noteWithoutToken = {
+      ...trashedNote,
+      trashToken: null,
+    }
+
+    jest.mocked(getTrashNotes).mockResolvedValue([noteWithoutToken])
+
+    renderDashboard()
+
+    await screen.findByText('My study notes')
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Trash' }),
+    )
+
+    fireEvent.click(
+      screen.getAllByRole('button', { name: 'More options' })[0],
+    )
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Delete permanently' }),
+    )
+
+    expect(
+      await screen.findByRole('alert'),
+    ).toHaveTextContent('Trash token is missing')
+
+    expect(permanentlyDeleteNote).not.toHaveBeenCalled()
   })
 })
